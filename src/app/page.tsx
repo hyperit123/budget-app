@@ -52,13 +52,13 @@ export default async function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard label="income (mtd)" value={income} color="text-green-400" />
         <StatCard label="expense (mtd)" value={expense} color="text-accent" />
         <StatCard label="net" value={net} color={net >= 0 ? "text-green-400" : "text-red-400"} />
       </div>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
         <Panel title="spend by category (this month)">
           <CategoryChart data={(byCategory.results || []) as any} />
         </Panel>
@@ -72,9 +72,9 @@ export default async function Dashboard() {
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div className="bg-panel border border-border rounded-lg p-4">
+    <div className="bg-panel border border-border rounded-lg p-3 sm:p-4">
       <div className="text-xs text-muted mb-1">{label}</div>
-      <div className={`text-2xl ${color}`}>{value.toFixed(2)} kr</div>
+      <div className={`text-xl sm:text-2xl ${color}`}>{value.toFixed(2)} kr</div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export default async function CategoriesPage() {
     <div className="space-y-8">
       <div className="bg-panel border border-border rounded-lg p-4">
         <div className="text-xs text-muted mb-3">new category</div>
-        <form action={addCategory} className="grid grid-cols-4 gap-2 items-end">
+        <form action={addCategory} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 lg:gap-2">
           <div>
             <label className="block text-[10px] text-muted mb-1">name</label>
             <input name="name" required className="input" placeholder="e.g. Utilities" />

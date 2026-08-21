@@ -24,7 +24,7 @@ export default async function RecurringPage() {
         <div className="text-xs text-muted mb-3">
           new recurring item — auto-logs as a transaction each time it's due
         </div>
-        <form action={addRecurring} className="grid grid-cols-6 gap-2 items-end">
+        <form action={addRecurring} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-6 lg:gap-2">
           <div>
             <label className="block text-[10px] text-muted mb-1">amount</label>
             <input name="amount" type="number" step="0.01" min="0" required className="input" />
@@ -68,7 +68,7 @@ export default async function RecurringPage() {
             <label className="block text-[10px] text-muted mb-1">description</label>
             <input name="description" type="text" className="input" placeholder="e.g. Rent" />
           </div>
-          <button className="col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
+          <button className="col-span-1 sm:col-span-2 lg:col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
             add
           </button>
         </form>
@@ -78,9 +78,9 @@ export default async function RecurringPage() {
         {items.map((r) => (
           <div
             key={r.id}
-            className="bg-panel border border-border rounded-lg p-3 flex items-center justify-between text-sm"
+            className="bg-panel border border-border rounded-lg p-3 flex flex-col items-stretch gap-3 text-sm sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span
                 className={`px-2 py-0.5 rounded text-xs ${
                   r.active ? "bg-green-400/20 text-green-400" : "bg-gray-500/20 text-muted"
@@ -98,7 +98,7 @@ export default async function RecurringPage() {
                 {r.frequency} · next {r.next_due}
               </span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:justify-end">
               <span className={r.type === "income" ? "text-green-400" : "text-accent"}>
                 {r.type === "income" ? "+" : "-"}
                 {r.amount.toFixed(2)}

@@ -23,7 +23,7 @@ export default async function TransactionsPage() {
     <div className="space-y-8">
       <div className="bg-panel border border-border rounded-lg p-4">
         <div className="text-xs text-muted mb-3">log a transaction</div>
-        <form action={addTransaction} className="grid grid-cols-6 gap-2 items-end">
+        <form action={addTransaction} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-6 lg:gap-2">
           <Field label="amount">
             <input
               name="amount"
@@ -59,17 +59,17 @@ export default async function TransactionsPage() {
               defaultValue={new Date().toISOString().slice(0, 10)}
             />
           </Field>
-          <Field label="description" className="col-span-2">
+          <Field label="description" className="sm:col-span-2 lg:col-span-2">
             <input name="description" type="text" className="input" placeholder="optional" />
           </Field>
-          <button className="col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
+          <button className="sm:col-span-2 lg:col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
             add
           </button>
         </form>
       </div>
 
-      <div className="bg-panel border border-border rounded-lg overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="bg-panel border border-border rounded-lg overflow-x-auto">
+        <table className="w-full min-w-[620px] text-sm">
           <thead className="text-muted text-xs border-b border-border">
             <tr>
               <th className="text-left p-3">date</th>

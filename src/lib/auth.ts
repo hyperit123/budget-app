@@ -1,5 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 const SESSION_COOKIE = "budget_session";
 
@@ -39,10 +39,12 @@ export async function signIn(password: string): Promise<boolean> {
   const configuredPassword = await getPassword();
   if (!configuredPassword || password !== configuredPassword) return false;
 
+  const protocol = (await headers()).get("x-forwarded-proto");
+
   (await cookies()).set(SESSION_COOKIE, await createSessionToken(configuredPassword), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: protocol === "https",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   });

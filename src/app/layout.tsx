@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Link from "next/link";
 import { isAuthenticated } from "@/lib/auth";
@@ -7,6 +7,11 @@ import { login } from "./auth-actions";
 export const metadata: Metadata = {
   title: "Budget",
   description: "Personal budget tracker",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export const dynamic = "force-dynamic";
@@ -41,9 +46,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
         ) : (
         <div className="max-w-4xl mx-auto px-4">
-          <header className="flex items-center justify-between py-6 border-b border-border">
+          <header className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:py-6 border-b border-border">
             <span className="text-accent text-sm tracking-widest">$ budget</span>
-            <nav className="flex gap-5 text-sm text-muted">
+            <nav className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted sm:gap-5 sm:text-sm">
               <Link href="/" className="hover:text-accent transition-colors">
                 dashboard
               </Link>
