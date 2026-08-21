@@ -1,7 +1,7 @@
 # Budget App
 
-Personal budget tracker: transactions, categories, recurring bills/income, and charts.
-Runs on Cloudflare Pages (free tier) with Cloudflare D1 (SQLite) as the database.
+Personal budget tracker: transactions, categories, recurring bills/income, savings accounts, and charts.
+Runs on Cloudflare Workers with OpenNext and Cloudflare D1 (SQLite) as the database.
 
 ## Setup
 
@@ -16,8 +16,7 @@ npx wrangler login
 npx wrangler d1 create budget-db
 ```
 
-This prints a `database_id` — paste it into `wrangler.toml` in place of
-`REPLACE_WITH_YOUR_D1_DATABASE_ID`.
+This prints a `database_id` — paste it into `wrangler.toml` under the `budget-db` binding.
 
 ## 2. Apply the schema
 
@@ -25,9 +24,13 @@ This prints a `database_id` — paste it into `wrangler.toml` in place of
 # local dev database
 npm run db:migrate:local
 
-# production database (once deployed)
+# production database
 npm run db:migrate:remote
 ```
+
+The schema is additive. Run the migration again after pulling schema changes;
+existing tables and rows are preserved, and the `savings_accounts` table is
+created automatically.
 
 ## 3. Local dev
 
@@ -40,24 +43,33 @@ npm run preview
 (This builds the Cloudflare Pages output first, then runs it with `wrangler pages dev`,
 which wires up the D1 binding locally against your `--local` database.)
 
-## 4. Deploy
+## 4. Savings accounts
+
+Open `/savings` to create emergency, holiday, home deposit, retirement, or
+general savings accounts. Each account supports a starting balance, target,
+monthly contribution, and annual interest estimate. The page shows progress,
+an estimated time to target, and a 12-month compound-interest projection.
+
+Deposits and withdrawals change the account balance directly; they do not add
+ordinary spending transactions.
+
+## 5. Deploy
 
 ```bash
 npm run deploy
 ```
 
-First deploy will ask you to create/link a Pages project — accept the defaults
-(project name `budget-app` is fine). After that, in the Cloudflare dashboard,
-go to your Pages project → Settings → Functions → D1 database bindings, and
-confirm `DB` is bound to `budget-db` (this is normally picked up automatically
-from `wrangler.toml`, but worth a glance the first time).
+Deploy with `npm run deploy`. The D1 binding is read from `wrangler.toml`.
+Set the production login password separately with:
 
-Re-deploy any time with `npm run deploy`.
+```bash
+npx wrangler secret put PASSWORD
+```
 
 ## Notes
 
-- No auth — this is meant for single-user personal use. Don't share the URL,
-  or add Cloudflare Access in front of it if you want a login wall for free.
+- The app has a password gate. Keep the password in `.dev.vars` locally or in
+  the Worker secret named `PASSWORD` in production.
 - Recurring items auto-post as real transactions the next time you load the
   dashboard on/after their due date (handled in `processDueRecurring` in
   `src/app/actions.ts`), and catch up automatically if you don't open the app

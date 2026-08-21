@@ -106,6 +106,63 @@ export async function toggleRecurring(id: number, active: boolean) {
   revalidatePath("/recurring");
 }
 
+// ---------- Savings ----------
+
+export async function addSavingsAccount(formData: FormData) {
+  await requireAuthenticated();
+  const name = String(formData.get("name") || "").trim();
+  const type = String(formData.get("type") || "general");
+  const balance = Math.max(0, parseFloat(String(formData.get("balance") || "0")) || 0);
+  const target = Math.max(0, parseFloat(String(formData.get("target") || "0")) || 0);
+  const monthlyContribution = Math.max(
+    0,
+    parseFloat(String(formData.get("monthly_contribution") || "0")) || 0
+  );
+  const interestRate = Math.max(0, parseFloat(String(formData.get("interest_rate") || "0")) || 0);
+
+  if (!name) return;
+
+  await (await getDB())
+    .prepare(
+      `INSERT INTO savings_accounts
+       (name, type, balance, target, monthly_contribution, interest_rate)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .bind(name, type, balance, target, monthlyContribution, interestRate)
+    .run();
+
+  revalidatePath("/savings");
+  revalidatePath("/");
+}
+
+export async function deleteSavingsAccount(id: number) {
+  await requireAuthenticated();
+  await (await getDB()).prepare("DELETE FROM savings_accounts WHERE id = ?").bind(id).run();
+  revalidatePath("/savings");
+  revalidatePath("/");
+}
+
+export async function updateSavingsBalance(id: number, change: number) {
+  await requireAuthenticated();
+  if (!Number.isFinite(change) || change === 0) return;
+
+  await (await getDB())
+    .prepare("UPDATE savings_accounts SET balance = MAX(0, balance + ?) WHERE id = ?")
+    .bind(change, id)
+    .run();
+
+  revalidatePath("/savings");
+  revalidatePath("/");
+}
+
+export async function changeSavingsBalance(formData: FormData) {
+  const id = Number(formData.get("id"));
+  const amount = Math.abs(parseFloat(String(formData.get("amount") || "0")) || 0);
+  const direction = String(formData.get("direction") || "deposit");
+  if (!id || !amount) return;
+  await updateSavingsBalance(id, direction === "withdraw" ? -amount : amount);
+}
+
 // Advances next_due by one period
 function advanceDate(dateStr: string, freq: string): string {
   const d = new Date(dateStr + "T00:00:00Z");

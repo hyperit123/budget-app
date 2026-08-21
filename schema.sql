@@ -26,8 +26,20 @@ CREATE TABLE IF NOT EXISTS recurring (
   active INTEGER DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS savings_accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK(type IN ('emergency','holiday','home','retirement','general')),
+  balance REAL NOT NULL DEFAULT 0 CHECK(balance >= 0),
+  target REAL NOT NULL DEFAULT 0 CHECK(target >= 0),
+  monthly_contribution REAL NOT NULL DEFAULT 0 CHECK(monthly_contribution >= 0),
+  interest_rate REAL NOT NULL DEFAULT 0 CHECK(interest_rate >= 0),
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
+CREATE INDEX IF NOT EXISTS idx_savings_accounts_type ON savings_accounts(type);
 
 -- Starter categories
 INSERT OR IGNORE INTO categories (name, type, color) VALUES

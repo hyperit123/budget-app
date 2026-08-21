@@ -58,6 +58,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/recurring" className="hover:text-accent transition-colors">
                 recurring
               </Link>
+              <Link href="/savings" className="hover:text-accent transition-colors">
+                savings
+              </Link>
               <Link href="/categories" className="hover:text-accent transition-colors">
                 categories
               </Link>

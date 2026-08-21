@@ -32,3 +32,14 @@ export type Recurring = {
   next_due: string;
   active: number;
 };
+
+export type SavingsAccount = {
+  id: number;
+  name: string;
+  type: "emergency" | "holiday" | "home" | "retirement" | "general";
+  balance: number;
+  target: number;
+  monthly_contribution: number;
+  interest_rate: number;
+  created_at: string;
+};
