@@ -32,6 +32,13 @@ The schema is additive. Run the migration again after pulling schema changes;
 existing tables and rows are preserved, and the `savings_accounts` table is
 created automatically.
 
+For an existing database created before the affordability toggle, run the
+one-time preference migration:
+
+```bash
+npm run db:migrate:remote-preferences
+```
+
 ## 3. Local dev
 
 Regular `next dev` won't have access to D1. Use the Pages-flavored dev server instead:

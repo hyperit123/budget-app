@@ -1,16 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toggleSavingsAffordability } from "@/app/actions";
 
 type SavingsAffordabilityProps = {
+  accountId: number;
   balance: number;
   target: number;
+  initiallyEnabled: boolean;
 };
 
 const defaultMarks = [1000, 5000, 10000, 25000];
 
-export default function SavingsAffordability({ balance, target }: SavingsAffordabilityProps) {
-  const [enabled, setEnabled] = useState(false);
+export default function SavingsAffordability({
+  accountId,
+  balance,
+  target,
+  initiallyEnabled,
+}: SavingsAffordabilityProps) {
+  const router = useRouter();
+  const [enabled, setEnabled] = useState(initiallyEnabled);
   const marks = target > 0 && !defaultMarks.includes(target)
     ? [...defaultMarks, target].sort((a, b) => a - b)
     : defaultMarks;
@@ -22,7 +32,12 @@ export default function SavingsAffordability({ balance, target }: SavingsAfforda
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(event) => setEnabled(event.target.checked)}
+          onChange={async (event) => {
+            const nextValue = event.target.checked;
+            setEnabled(nextValue);
+            await toggleSavingsAffordability(accountId, nextValue);
+            router.refresh();
+          }}
           className="accent-accent"
         />
         show affordability checks

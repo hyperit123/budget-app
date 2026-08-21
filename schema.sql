@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS savings_accounts (
   target REAL NOT NULL DEFAULT 0 CHECK(target >= 0),
   monthly_contribution REAL NOT NULL DEFAULT 0 CHECK(monthly_contribution >= 0),
   interest_rate REAL NOT NULL DEFAULT 0 CHECK(interest_rate >= 0),
+  affordability_visible INTEGER NOT NULL DEFAULT 0 CHECK(affordability_visible IN (0, 1)),
   created_at TEXT DEFAULT (datetime('now'))
 );
 

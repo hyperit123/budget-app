@@ -163,6 +163,15 @@ export async function changeSavingsBalance(formData: FormData) {
   await updateSavingsBalance(id, direction === "withdraw" ? -amount : amount);
 }
 
+export async function toggleSavingsAffordability(id: number, visible: boolean) {
+  await requireAuthenticated();
+  await (await getDB())
+    .prepare("UPDATE savings_accounts SET affordability_visible = ? WHERE id = ?")
+    .bind(visible ? 1 : 0, id)
+    .run();
+  revalidatePath("/savings");
+}
+
 // Advances next_due by one period
 function advanceDate(dateStr: string, freq: string): string {
   const d = new Date(dateStr + "T00:00:00Z");

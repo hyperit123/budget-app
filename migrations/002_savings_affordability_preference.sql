@@ -1,0 +1,1 @@
+ALTER TABLE savings_accounts ADD COLUMN affordability_visible INTEGER NOT NULL DEFAULT 0 CHECK(affordability_visible IN (0, 1));

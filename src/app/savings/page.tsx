@@ -121,7 +121,12 @@ export default async function SavingsPage() {
                 </div>
               )}
 
-              <SavingsAffordability balance={account.balance} target={account.target} />
+              <SavingsAffordability
+                accountId={account.id}
+                balance={account.balance}
+                target={account.target}
+                initiallyEnabled={account.affordability_visible === 1}
+              />
 
               <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3 sm:items-end">
                 <div className="text-muted">12-month forecast: <span className="text-green-400">{forecast.toFixed(2)} kr</span></div>
@@ -162,6 +167,7 @@ type SavingsAccountRow = {
   target: number;
   monthly_contribution: number;
   interest_rate: number;
+  affordability_visible: number;
 };
 
 function project(account: SavingsAccountRow, months: number) {
