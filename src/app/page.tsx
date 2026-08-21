@@ -49,6 +49,7 @@ export default async function Dashboard() {
     .all();
 
   const net = income - expense;
+  const dailyAllowance = getDailyAllowance(net);
 
   return (
     <div className="space-y-8">
@@ -56,6 +57,16 @@ export default async function Dashboard() {
         <StatCard label="income (mtd)" value={income} color="text-green-400" />
         <StatCard label="expense (mtd)" value={expense} color="text-accent" />
         <StatCard label="net" value={net} color={net >= 0 ? "text-green-400" : "text-red-400"} />
+      </div>
+
+      <div className="bg-panel border border-border rounded-lg p-4">
+        <div className="text-xs text-muted mb-1">daily available from net income</div>
+        <div className={`text-2xl ${dailyAllowance.amount >= 0 ? "text-green-400" : "text-red-400"}`}>
+          {dailyAllowance.amount.toFixed(2)} kr/day
+        </div>
+        <div className="text-xs text-muted mt-1">
+          {dailyAllowance.days} days until {dailyAllowance.dateLabel} · based on {net.toFixed(2)} kr net income
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
@@ -86,4 +97,19 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       {children}
     </div>
   );
+}
+
+function getDailyAllowance(net: number) {
+  const today = new Date();
+  const target = new Date(today.getFullYear(), today.getMonth(), 12);
+  if (today.getDate() >= 12) target.setMonth(target.getMonth() + 1);
+
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.max(1, Math.ceil((target.getTime() - start.getTime()) / 86400000));
+
+  return {
+    amount: net / days,
+    days,
+    dateLabel: target.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+  };
 }
