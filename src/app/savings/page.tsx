@@ -4,6 +4,7 @@ import {
   deleteSavingsAccount,
 } from "../actions";
 import { getDB } from "@/lib/db";
+import SavingsAffordability from "@/components/SavingsAffordability";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +120,8 @@ export default async function SavingsPage() {
                   </div>
                 </div>
               )}
+
+              <SavingsAffordability balance={account.balance} target={account.target} />
 
               <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3 sm:items-end">
                 <div className="text-muted">12-month forecast: <span className="text-green-400">{forecast.toFixed(2)} kr</span></div>
