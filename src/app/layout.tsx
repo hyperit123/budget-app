@@ -20,15 +20,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {!authenticated ? (
           <main className="min-h-screen flex items-center justify-center px-4">
             <form action={login} className="w-full max-w-sm bg-panel border border-border rounded-lg p-6">
-              <div className="text-accent text-sm tracking-widest mb-2">$ budget</div>
+              <div className="text-accent text-sm tracking-widest mb-2">$ budget</div>     
               <h1 className="text-xl mb-6">enter password</h1>
               <label className="block text-xs text-muted mb-2" htmlFor="password">
                 password
               </label>
               <input
-                id="password"
-                name="password"
-                type="password"
+                id="password"  
+                name="password" 
+                type="password" 
                 autoComplete="current-password"
                 required
                 autoFocus
