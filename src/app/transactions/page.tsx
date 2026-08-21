@@ -1,0 +1,143 @@
+import { getDB } from "@/lib/db";
+import { addTransaction, deleteTransaction } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+
+export default async function TransactionsPage() {
+  const db = await getDB();
+
+  const categories = await db.prepare("SELECT * FROM categories ORDER BY name").all();
+  const transactions = await db
+    .prepare(
+      `SELECT t.*, c.name as category_name, c.color as category_color
+       FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+       ORDER BY t.date DESC, t.id DESC LIMIT 100`
+    )
+    .all();
+
+  const cats = (categories.results || []) as any[];
+  const txns = (transactions.results || []) as any[];
+
+  return (
+    <div className="space-y-8">
+      <div className="bg-panel border border-border rounded-lg p-4">
+        <div className="text-xs text-muted mb-3">log a transaction</div>
+        <form action={addTransaction} className="grid grid-cols-6 gap-2 items-end">
+          <Field label="amount">
+            <input
+              name="amount"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              className="input"
+              placeholder="0.00"
+            />
+          </Field>
+          <Field label="type">
+            <select name="type" className="input" defaultValue="expense">
+              <option value="expense">expense</option>
+              <option value="income">income</option>
+            </select>
+          </Field>
+          <Field label="category">
+            <select name="category_id" className="input">
+              <option value="">—</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="date">
+            <input
+              name="date"
+              type="date"
+              className="input"
+              defaultValue={new Date().toISOString().slice(0, 10)}
+            />
+          </Field>
+          <Field label="description" className="col-span-2">
+            <input name="description" type="text" className="input" placeholder="optional" />
+          </Field>
+          <button className="col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
+            add
+          </button>
+        </form>
+      </div>
+
+      <div className="bg-panel border border-border rounded-lg overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="text-muted text-xs border-b border-border">
+            <tr>
+              <th className="text-left p-3">date</th>
+              <th className="text-left p-3">description</th>
+              <th className="text-left p-3">category</th>
+              <th className="text-right p-3">amount</th>
+              <th className="p-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {txns.map((t) => (
+              <tr key={t.id} className="border-b border-border/50 last:border-0">
+                <td className="p-3 text-muted">{t.date}</td>
+                <td className="p-3">{t.description || "—"}</td>
+                <td className="p-3">
+                  {t.category_name ? (
+                    <span
+                      className="px-2 py-0.5 rounded text-xs"
+                      style={{ background: `${t.category_color}22`, color: t.category_color }}
+                    >
+                      {t.category_name}
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td
+                  className={`p-3 text-right ${
+                    t.type === "income" ? "text-green-400" : "text-accent"
+                  }`}
+                >
+                  {t.type === "income" ? "+" : "-"}
+                  {t.amount.toFixed(2)}
+                </td>
+                <td className="p-3 text-right">
+                  <form action={deleteTransaction.bind(null, t.id)}>
+                    <button className="text-muted hover:text-red-400 text-xs">delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+            {txns.length === 0 && (
+              <tr>
+                <td colSpan={5} className="p-6 text-center text-muted">
+                  no transactions yet
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <label className="block text-[10px] text-muted mb-1">{label}</label>
+      {children}
+    </div>
+  );
+}

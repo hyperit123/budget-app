@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background: #0f1115;
+  color: #e5e7eb;
+}
+
+::selection {
+  background: #f59e0b;
+  color: #0f1115;
+}
+
+.input {
+  @apply w-full bg-bg border border-border rounded px-2 py-1.5 text-sm text-gray-100 focus:outline-none focus:border-accent;
+}

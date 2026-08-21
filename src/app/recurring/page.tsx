@@ -1,0 +1,123 @@
+import { getDB } from "@/lib/db";
+import { addRecurring, deleteRecurring, toggleRecurring } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+
+export default async function RecurringPage() {
+  const db = await getDB();
+  const categories = await db.prepare("SELECT * FROM categories ORDER BY name").all();
+  const recurring = await db
+    .prepare(
+      `SELECT r.*, c.name as category_name, c.color as category_color
+       FROM recurring r LEFT JOIN categories c ON c.id = r.category_id
+       ORDER BY r.next_due ASC`
+    )
+    .all();
+
+  const cats = (categories.results || []) as any[];
+  const items = (recurring.results || []) as any[];
+
+  return (
+    <div className="space-y-8">
+      <div className="bg-panel border border-border rounded-lg p-4">
+        <div className="text-xs text-muted mb-3">
+          new recurring item — auto-logs as a transaction each time it's due
+        </div>
+        <form action={addRecurring} className="grid grid-cols-6 gap-2 items-end">
+          <div>
+            <label className="block text-[10px] text-muted mb-1">amount</label>
+            <input name="amount" type="number" step="0.01" min="0" required className="input" />
+          </div>
+          <div>
+            <label className="block text-[10px] text-muted mb-1">type</label>
+            <select name="type" className="input" defaultValue="expense">
+              <option value="expense">expense</option>
+              <option value="income">income</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] text-muted mb-1">category</label>
+            <select name="category_id" className="input">
+              <option value="">—</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] text-muted mb-1">frequency</label>
+            <select name="frequency" className="input" defaultValue="monthly">
+              <option value="weekly">weekly</option>
+              <option value="monthly">monthly</option>
+              <option value="yearly">yearly</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] text-muted mb-1">next due</label>
+            <input
+              name="next_due"
+              type="date"
+              className="input"
+              defaultValue={new Date().toISOString().slice(0, 10)}
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] text-muted mb-1">description</label>
+            <input name="description" type="text" className="input" placeholder="e.g. Rent" />
+          </div>
+          <button className="col-span-6 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
+            add
+          </button>
+        </form>
+      </div>
+
+      <div className="space-y-2">
+        {items.map((r) => (
+          <div
+            key={r.id}
+            className="bg-panel border border-border rounded-lg p-3 flex items-center justify-between text-sm"
+          >
+            <div className="flex items-center gap-3">
+              <span
+                className={`px-2 py-0.5 rounded text-xs ${
+                  r.active ? "bg-green-400/20 text-green-400" : "bg-gray-500/20 text-muted"
+                }`}
+              >
+                {r.active ? "active" : "paused"}
+              </span>
+              <span>{r.description || "—"}</span>
+              {r.category_name && (
+                <span className="text-xs" style={{ color: r.category_color }}>
+                  {r.category_name}
+                </span>
+              )}
+              <span className="text-muted text-xs">
+                {r.frequency} · next {r.next_due}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className={r.type === "income" ? "text-green-400" : "text-accent"}>
+                {r.type === "income" ? "+" : "-"}
+                {r.amount.toFixed(2)}
+              </span>
+              <form action={toggleRecurring.bind(null, r.id, !r.active)}>
+                <button className="text-muted hover:text-accent text-xs">
+                  {r.active ? "pause" : "resume"}
+                </button>
+              </form>
+              <form action={deleteRecurring.bind(null, r.id)}>
+                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+              </form>
+            </div>
+          </div>
+        ))}
+        {items.length === 0 && (
+          <div className="text-center text-muted py-6 text-sm">no recurring items yet</div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,151 @@
+"use server";
+
+import { getDB } from "@/lib/db";
+import { requireAuthenticated } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+
+
+// ---------- Categories ----------
+
+export async function addCategory(formData: FormData) {
+  await requireAuthenticated();
+  const name = String(formData.get("name") || "").trim();
+  const type = String(formData.get("type") || "expense");
+  const color = String(formData.get("color") || "#f59e0b");
+  if (!name) return;
+
+  await (await getDB())
+    .prepare("INSERT INTO categories (name, type, color) VALUES (?, ?, ?)")
+    .bind(name, type, color)
+    .run();
+
+  revalidatePath("/categories");
+  revalidatePath("/transactions");
+  revalidatePath("/");
+}
+
+export async function deleteCategory(id: number) {
+  await requireAuthenticated();
+  await (await getDB()).prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
+  revalidatePath("/categories");
+  revalidatePath("/transactions");
+  revalidatePath("/");
+}
+
+// ---------- Transactions ----------
+
+export async function addTransaction(formData: FormData) {
+  await requireAuthenticated();
+  const amount = parseFloat(String(formData.get("amount") || "0"));
+  const description = String(formData.get("description") || "");
+  const category_id = formData.get("category_id")
+    ? Number(formData.get("category_id"))
+    : null;
+  const type = String(formData.get("type") || "expense");
+  const date = String(formData.get("date") || new Date().toISOString().slice(0, 10));
+
+  if (!amount || amount <= 0) return;
+
+  await (await getDB())
+    .prepare(
+      "INSERT INTO transactions (amount, description, category_id, type, date) VALUES (?, ?, ?, ?, ?)"
+    )
+    .bind(amount, description, category_id, type, date)
+    .run();
+
+  revalidatePath("/transactions");
+  revalidatePath("/");
+}
+
+export async function deleteTransaction(id: number) {
+  await requireAuthenticated();
+  await (await getDB()).prepare("DELETE FROM transactions WHERE id = ?").bind(id).run();
+  revalidatePath("/transactions");
+  revalidatePath("/");
+}
+
+// ---------- Recurring ----------
+
+export async function addRecurring(formData: FormData) {
+  await requireAuthenticated();
+  const amount = parseFloat(String(formData.get("amount") || "0"));
+  const description = String(formData.get("description") || "");
+  const category_id = formData.get("category_id")
+    ? Number(formData.get("category_id"))
+    : null;
+  const type = String(formData.get("type") || "expense");
+  const frequency = String(formData.get("frequency") || "monthly");
+  const next_due = String(formData.get("next_due") || new Date().toISOString().slice(0, 10));
+
+  if (!amount || amount <= 0) return;
+
+  await (await getDB())
+    .prepare(
+      "INSERT INTO recurring (amount, description, category_id, type, frequency, next_due) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+    .bind(amount, description, category_id, type, frequency, next_due)
+    .run();
+
+  revalidatePath("/recurring");
+  revalidatePath("/");
+}
+
+export async function deleteRecurring(id: number) {
+  await requireAuthenticated();
+  await (await getDB()).prepare("DELETE FROM recurring WHERE id = ?").bind(id).run();
+  revalidatePath("/recurring");
+  revalidatePath("/");
+}
+
+export async function toggleRecurring(id: number, active: boolean) {
+  await requireAuthenticated();
+  await (await getDB())
+    .prepare("UPDATE recurring SET active = ? WHERE id = ?")
+    .bind(active ? 1 : 0, id)
+    .run();
+  revalidatePath("/recurring");
+}
+
+// Advances next_due by one period
+function advanceDate(dateStr: string, freq: string): string {
+  const d = new Date(dateStr + "T00:00:00Z");
+  if (freq === "weekly") d.setUTCDate(d.getUTCDate() + 7);
+  else if (freq === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
+  else d.setUTCMonth(d.getUTCMonth() + 1); // monthly
+  return d.toISOString().slice(0, 10);
+}
+
+// Call this on dashboard load: posts any recurring items that are due
+// as real transactions, then bumps next_due forward.
+export async function processDueRecurring() {
+  await requireAuthenticated();
+  const db = await getDB();
+  const today = new Date().toISOString().slice(0, 10);
+
+  const due = await db
+    .prepare("SELECT * FROM recurring WHERE active = 1 AND next_due <= ?")
+    .bind(today)
+    .all();
+
+  const rows = (due.results || []) as any[];
+
+  for (const r of rows) {
+    let nextDue = r.next_due as string;
+    // Catch up if multiple periods have passed since last visit
+    while (nextDue <= today) {
+      await db
+        .prepare(
+          "INSERT INTO transactions (amount, description, category_id, type, date) VALUES (?, ?, ?, ?, ?)"
+        )
+        .bind(r.amount, r.description, r.category_id, r.type, nextDue)
+        .run();
+      nextDue = advanceDate(nextDue, r.frequency);
+    }
+    await db.prepare("UPDATE recurring SET next_due = ? WHERE id = ?").bind(nextDue, r.id).run();
+  }
+
+  if (rows.length > 0) {
+    revalidatePath("/transactions");
+    revalidatePath("/");
+  }
+}
