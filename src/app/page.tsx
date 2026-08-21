@@ -30,9 +30,9 @@ export default async function Dashboard() {
   const byCategory = await db
     .prepare(
       `SELECT c.name as name, c.color as color, COALESCE(SUM(t.amount),0) as value
-       FROM transactions t JOIN categories c ON c.id = t.category_id
-       WHERE t.type = 'expense' AND t.date >= ?
-       GROUP BY c.id ORDER BY value DESC`
+      FROM transactions t JOIN categories c ON c.id = t.category_id
+      WHERE t.type = 'expense' AND t.date >= ?
+      GROUP BY c.id ORDER BY value DESC`
     )
     .bind(monthStart)
     .all();
@@ -40,11 +40,11 @@ export default async function Dashboard() {
   const monthly = await db
     .prepare(
       `SELECT strftime('%Y-%m', date) as month,
-              SUM(CASE WHEN type='income' THEN amount ELSE 0 END) as income,
-              SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) as expense
-       FROM transactions
-       WHERE date >= date('now', '-6 months')
-       GROUP BY month ORDER BY month ASC`
+        SUM(CASE WHEN type='income' THEN amount ELSE 0 END) as income,
+        SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) as expense
+        FROM transactions
+        WHERE date >= date('now', '-6 months')
+        GROUP BY month ORDER BY month ASC`
     )
     .all();
 
