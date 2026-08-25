@@ -11,7 +11,11 @@
     "db:migrate:local": "wrangler d1 execute budget-db --local --file=./schema.sql",
     "db:migrate:remote": "wrangler d1 execute budget-db --remote --file=./schema.sql",
     "db:migrate:local-preferences": "wrangler d1 execute budget-db --local --file=./migrations/002_savings_affordability_preference.sql",
-    "db:migrate:remote-preferences": "wrangler d1 execute budget-db --remote --file=./migrations/002_savings_affordability_preference.sql"
+    "db:migrate:remote-preferences": "wrangler d1 execute budget-db --remote --file=./migrations/002_savings_affordability_preference.sql",
+    "db:migrate:local-savings-transactions": "wrangler d1 execute budget-db --local --file=./migrations/003_link_savings_transactions.sql",
+    "db:migrate:remote-savings-transactions": "wrangler d1 execute budget-db --remote --file=./migrations/003_link_savings_transactions.sql",
+    "db:migrate:local-transaction-kinds": "wrangler d1 execute budget-db --local --file=./migrations/004_transaction_kinds.sql",
+    "db:migrate:remote-transaction-kinds": "wrangler d1 execute budget-db --remote --file=./migrations/004_transaction_kinds.sql"
   },
   "dependencies": {
     "next": "16.3.1",

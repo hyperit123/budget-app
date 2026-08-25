@@ -1,6 +1,5 @@
 import {
   addSavingsAccount,
-  changeSavingsBalance,
   deleteSavingsAccount,
 } from "../actions";
 import { getDB } from "@/lib/db";
@@ -128,25 +127,11 @@ export default async function SavingsPage() {
                 initiallyEnabled={account.affordability_visible === 1}
               />
 
-              <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3 sm:items-end">
+              <div className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-muted">12-month forecast: <span className="text-green-400">{forecast.toFixed(2)} kr</span></div>
-                <form action={changeSavingsBalance} className="flex gap-2">
-                  <input type="hidden" name="id" value={account.id} />
-                  <input name="amount" type="number" min="0.01" step="0.01" required className="input" placeholder="amount" />
-                  <input type="hidden" name="direction" value="deposit" />
-                  <button className="shrink-0 bg-green-400/15 text-green-400 rounded px-3 py-2">deposit</button>
+                <form action={deleteSavingsAccount.bind(null, account.id)}>
+                  <button className="text-muted hover:text-red-400 rounded px-2 py-2">delete account</button>
                 </form>
-                <div className="flex gap-2">
-                  <form action={changeSavingsBalance} className="flex min-w-0 flex-1 gap-2">
-                    <input type="hidden" name="id" value={account.id} />
-                    <input name="amount" type="number" min="0.01" step="0.01" required className="input" placeholder="amount" />
-                    <input type="hidden" name="direction" value="withdraw" />
-                    <button className="shrink-0 bg-red-400/15 text-red-400 rounded px-3 py-2">withdraw</button>
-                  </form>
-                  <form action={deleteSavingsAccount.bind(null, account.id)}>
-                    <button className="text-muted hover:text-red-400 rounded px-2 py-2">delete</button>
-                  </form>
-                </div>
               </div>
             </div>
           );

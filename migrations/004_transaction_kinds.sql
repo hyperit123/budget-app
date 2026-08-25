@@ -1,0 +1,1 @@
+ALTER TABLE transactions ADD COLUMN transaction_kind TEXT NOT NULL DEFAULT 'expense' CHECK(transaction_kind IN ('expense','payment','income','savings'));

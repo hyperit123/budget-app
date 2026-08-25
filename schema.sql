@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   amount REAL NOT NULL,
   description TEXT,
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  savings_account_id INTEGER REFERENCES savings_accounts(id) ON DELETE SET NULL,
+  transaction_kind TEXT NOT NULL DEFAULT 'expense' CHECK(transaction_kind IN ('expense','payment','income','savings')),
   type TEXT NOT NULL CHECK(type IN ('income','expense')),
   date TEXT NOT NULL,
   created_at TEXT DEFAULT (datetime('now'))

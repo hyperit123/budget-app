@@ -1,5 +1,5 @@
 import { getDB } from "@/lib/db";
-import { addTransaction, deleteTransaction } from "../actions";
+import { addSavingsMovement, addTransaction, deleteTransaction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -8,15 +8,17 @@ export default async function TransactionsPage() {
   const db = await getDB();
 
   const categories = await db.prepare("SELECT * FROM categories ORDER BY name").all();
+  const savingsAccounts = await db.prepare("SELECT id, name, balance FROM savings_accounts ORDER BY name").all();
   const transactions = await db
     .prepare(
       `SELECT t.*, c.name as category_name, c.color as category_color
-       FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
        ORDER BY t.date DESC, t.id DESC LIMIT 100`
     )
     .all();
 
   const cats = (categories.results || []) as any[];
+  const savings = (savingsAccounts.results || []) as any[];
   const txns = (transactions.results || []) as any[];
 
   return (
@@ -35,9 +37,10 @@ export default async function TransactionsPage() {
               placeholder="0.00"
             />
           </Field>
-          <Field label="type">
-            <select name="type" className="input" defaultValue="expense">
+          <Field label="transaction type">
+            <select name="transaction_kind" className="input" defaultValue="expense">
               <option value="expense">expense</option>
+              <option value="payment">payment</option>
               <option value="income">income</option>
             </select>
           </Field>
@@ -68,12 +71,47 @@ export default async function TransactionsPage() {
         </form>
       </div>
 
+      <div className="bg-panel border border-border rounded-lg p-4">
+        <div className="text-xs text-muted mb-3">log a savings movement</div>
+        <form action={addSavingsMovement} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 lg:gap-2">
+          <Field label="account">
+            <select name="savings_account_id" className="input" required>
+              <option value="">choose account</option>
+              {savings.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name} ({account.balance.toFixed(2)} kr)
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="movement">
+            <select name="direction" className="input" defaultValue="deposit">
+              <option value="deposit">deposit</option>
+              <option value="withdraw">withdrawal</option>
+            </select>
+          </Field>
+          <Field label="amount">
+            <input name="amount" type="number" step="0.01" min="0.01" required className="input" placeholder="0.00" />
+          </Field>
+          <Field label="date">
+            <input name="date" type="date" className="input" defaultValue={new Date().toISOString().slice(0, 10)} />
+          </Field>
+          <Field label="description">
+            <input name="description" type="text" className="input" placeholder="optional" />
+          </Field>
+          <button className="sm:col-span-2 lg:col-span-5 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
+            log savings movement
+          </button>
+        </form>
+      </div>
+
       <div className="bg-panel border border-border rounded-lg overflow-x-auto">
         <table className="w-full min-w-[620px] text-sm">
           <thead className="text-muted text-xs border-b border-border">
             <tr>
               <th className="text-left p-3">date</th>
               <th className="text-left p-3">description</th>
+              <th className="text-left p-3">type</th>
               <th className="text-left p-3">category</th>
               <th className="text-right p-3">amount</th>
               <th className="p-3"></th>
@@ -83,7 +121,19 @@ export default async function TransactionsPage() {
             {txns.map((t) => (
               <tr key={t.id} className="border-b border-border/50 last:border-0">
                 <td className="p-3 text-muted">{t.date}</td>
-                <td className="p-3">{t.description || "—"}</td>
+                <td className="p-3">
+                  {t.description || "—"}
+                  {t.savings_account_id && (
+                    <div className="text-[10px] text-green-400">
+                      {t.type === "income" ? "withdrawal from" : "deposit to"} savings
+                    </div>
+                  )}
+                </td>
+                <td className="p-3">
+                  <span className={t.transaction_kind === "income" ? "text-green-400" : t.transaction_kind === "payment" ? "text-sky-400" : "text-accent"}>
+                    {t.transaction_kind || (t.type === "income" ? "income" : "expense")}
+                  </span>
+                </td>
                 <td className="p-3">
                   {t.category_name ? (
                     <span
@@ -113,7 +163,7 @@ export default async function TransactionsPage() {
             ))}
             {txns.length === 0 && (
               <tr>
-                <td colSpan={5} className="p-6 text-center text-muted">
+                <td colSpan={6} className="p-6 text-center text-muted">
                   no transactions yet
                 </td>
               </tr>

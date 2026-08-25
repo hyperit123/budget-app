@@ -1,0 +1,1 @@
+ALTER TABLE transactions ADD COLUMN savings_account_id INTEGER REFERENCES savings_accounts(id) ON DELETE SET NULL;

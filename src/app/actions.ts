@@ -41,26 +41,81 @@ export async function addTransaction(formData: FormData) {
   const category_id = formData.get("category_id")
     ? Number(formData.get("category_id"))
     : null;
-  const type = String(formData.get("type") || "expense");
+  const transactionKind = String(formData.get("transaction_kind") || "expense");
+  if (!["expense", "payment", "income"].includes(transactionKind)) return;
+  const type = transactionKind === "income" ? "income" : "expense";
   const date = String(formData.get("date") || new Date().toISOString().slice(0, 10));
 
   if (!amount || amount <= 0) return;
 
   await (await getDB())
     .prepare(
-      "INSERT INTO transactions (amount, description, category_id, type, date) VALUES (?, ?, ?, ?, ?)"
+      `INSERT INTO transactions
+       (amount, description, category_id, transaction_kind, type, date)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .bind(amount, description, category_id, type, date)
+    .bind(amount, description, category_id, transactionKind, type, date)
     .run();
 
   revalidatePath("/transactions");
   revalidatePath("/");
 }
 
+export async function addSavingsMovement(formData: FormData) {
+  await requireAuthenticated();
+  const accountId = Number(formData.get("savings_account_id"));
+  const amount = parseFloat(String(formData.get("amount") || "0"));
+  const direction = String(formData.get("direction") || "deposit");
+  const description = String(formData.get("description") || "").trim();
+  const date = String(formData.get("date") || new Date().toISOString().slice(0, 10));
+
+  if (!accountId || !Number.isFinite(amount) || amount <= 0) return;
+
+  const db = await getDB();
+  const account = await db
+    .prepare("SELECT id, balance, name FROM savings_accounts WHERE id = ?")
+    .bind(accountId)
+    .first<{ id: number; balance: number; name: string }>();
+  if (!account) return;
+
+  const isWithdrawal = direction === "withdraw";
+  if (isWithdrawal && account.balance < amount) return;
+
+  await db
+    .prepare("UPDATE savings_accounts SET balance = balance + ? WHERE id = ?")
+    .bind(isWithdrawal ? -amount : amount, accountId)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO transactions
+        (amount, description, category_id, savings_account_id, transaction_kind, type, date)
+        VALUES (?, ?, NULL, ?, 'savings', ?, ?)`
+    )
+    .bind(amount, description || `${isWithdrawal ? "Withdrawal from" : "Deposit to"} ${account.name}`, accountId, isWithdrawal ? "income" : "expense", date)
+    .run();
+
+  revalidatePath("/transactions");
+  revalidatePath("/savings");
+  revalidatePath("/");
+}
+
 export async function deleteTransaction(id: number) {
   await requireAuthenticated();
-  await (await getDB()).prepare("DELETE FROM transactions WHERE id = ?").bind(id).run();
+  const db = await getDB();
+  const transaction = await db
+    .prepare("SELECT amount, type, savings_account_id FROM transactions WHERE id = ?")
+    .bind(id)
+    .first<{ amount: number; type: string; savings_account_id: number | null }>();
+  if (transaction?.savings_account_id) {
+    const balanceChange = transaction.type === "expense" ? -transaction.amount : transaction.amount;
+    await db
+      .prepare("UPDATE savings_accounts SET balance = MAX(0, balance + ?) WHERE id = ?")
+      .bind(balanceChange, transaction.savings_account_id)
+      .run();
+  }
+  await db.prepare("DELETE FROM transactions WHERE id = ?").bind(id).run();
   revalidatePath("/transactions");
+  revalidatePath("/savings");
   revalidatePath("/");
 }
 

@@ -57,8 +57,13 @@ general savings accounts. Each account supports a starting balance, target,
 monthly contribution, and annual interest estimate. The page shows progress,
 an estimated time to target, and a 12-month compound-interest projection.
 
-Deposits and withdrawals change the account balance directly; they do not add
-ordinary spending transactions.
+Savings deposits and withdrawals are now entered from `/transactions`. Each
+movement is logged in the transaction history and linked to its savings
+account. Deleting a linked movement reverses its balance change.
+
+Regular transactions can be labeled as `expense`, `payment`, or `income`.
+Payments count as spending in the dashboard while remaining distinct in the
+transaction log.
 
 ## 5. Deploy
 
