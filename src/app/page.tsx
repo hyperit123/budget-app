@@ -68,7 +68,16 @@ export default async function Dashboard() {
     )
     .all();
 
-  const net = income - expense - savingsDeposits + savingsWithdrawals;
+  const netWorthResult = await db
+    .prepare(
+      `SELECT COALESCE(SUM(balance), 0) as total
+       FROM savings_accounts
+       WHERE include_in_net = 1`
+    )
+    .all();
+  const netWorth = ((netWorthResult.results?.[0] as any)?.total as number) || 0;
+
+  const net = income - expense - savingsDeposits + savingsWithdrawals + netWorth;
   const dailyAllowance = getDailyAllowance(net);
 
   return (
@@ -88,7 +97,8 @@ export default async function Dashboard() {
           {dailyAllowance.days} days until {dailyAllowance.dateLabel} · based on {net.toFixed(2)} kr net available
         </div>
         <div className="text-[10px] text-muted mt-2">
-          Savings deposits reduce this amount; withdrawals increase it.
+          Savings deposits reduce this amount; withdrawals increase it. Savings accounts marked
+          "count toward net worth" are also included.
         </div>
       </div>
 
