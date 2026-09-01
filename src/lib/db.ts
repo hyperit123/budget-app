@@ -41,5 +41,6 @@ export type SavingsAccount = {
   target: number;
   monthly_contribution: number;
   interest_rate: number;
+  include_in_net: number;
   created_at: string;
 };

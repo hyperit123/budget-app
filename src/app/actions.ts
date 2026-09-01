@@ -227,6 +227,16 @@ export async function toggleSavingsAffordability(id: number, visible: boolean) {
   revalidatePath("/savings");
 }
 
+export async function toggleSavingsIncludeInNet(id: number, included: boolean) {
+  await requireAuthenticated();
+  await (await getDB())
+    .prepare("UPDATE savings_accounts SET include_in_net = ? WHERE id = ?")
+    .bind(included ? 1 : 0, id)
+    .run();
+  revalidatePath("/savings");
+  revalidatePath("/");
+}
+
 // Advances next_due by one period
 function advanceDate(dateStr: string, freq: string): string {
   const d = new Date(dateStr + "T00:00:00Z");

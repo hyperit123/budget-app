@@ -1,3 +1,0 @@
-CREATE TABLE IF NOT EXISTS tags (tag TEXT NOT NULL, path TEXT NOT NULL, UNIQUE(tag, path) ON CONFLICT REPLACE);
-     CREATE TABLE IF NOT EXISTS revalidations (tag TEXT NOT NULL, revalidatedAt INTEGER NOT NULL, UNIQUE(tag) ON CONFLICT REPLACE);
-INSERT INTO tags (tag, path) VALUES ("j_s-MxhUnxddFelSjZAAg/_N_T_/layout", "j_s-MxhUnxddFelSjZAAg/_global-error"), ("j_s-MxhUnxddFelSjZAAg/_N_T_/_global-error/layout", "j_s-MxhUnxddFelSjZAAg/_global-error"), ("j_s-MxhUnxddFelSjZAAg/_N_T_/_global-error/page", "j_s-MxhUnxddFelSjZAAg/_global-error"), ("j_s-MxhUnxddFelSjZAAg/_N_T_/_global-error", "j_s-MxhUnxddFelSjZAAg/_global-error");

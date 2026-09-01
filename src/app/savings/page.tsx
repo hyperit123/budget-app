@@ -4,6 +4,7 @@ import {
 } from "../actions";
 import { getDB } from "@/lib/db";
 import SavingsAffordability from "@/components/SavingsAffordability";
+import SavingsIncludeInNet from "@/components/SavingsIncludeInNet";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +25,18 @@ export default async function SavingsPage() {
   const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
   const totalMonthly = accounts.reduce((sum, account) => sum + account.monthly_contribution, 0);
   const projectedTotal = accounts.reduce((sum, account) => sum + project(account, 12), 0);
+  const netWorth = accounts.reduce(
+    (sum, account) => sum + (account.include_in_net === 1 ? account.balance : 0),
+    0
+  );
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <Summary label="saved now" value={totalBalance} />
         <Summary label="monthly planned" value={totalMonthly} />
         <Summary label="12-month forecast" value={projectedTotal} />
+        <Summary label="net worth" value={netWorth} />
       </div>
 
       <div className="bg-panel border border-border rounded-lg p-4">
@@ -126,6 +132,10 @@ export default async function SavingsPage() {
                 target={account.target}
                 initiallyEnabled={account.affordability_visible === 1}
               />
+              <SavingsIncludeInNet
+                accountId={account.id}
+                initiallyIncluded={account.include_in_net === 1}
+              />
 
               <div className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-muted">12-month forecast: <span className="text-green-400">{forecast.toFixed(2)} kr</span></div>
@@ -153,6 +163,7 @@ type SavingsAccountRow = {
   monthly_contribution: number;
   interest_rate: number;
   affordability_visible: number;
+  include_in_net: number;
 };
 
 function project(account: SavingsAccountRow, months: number) {
