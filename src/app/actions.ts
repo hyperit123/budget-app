@@ -280,3 +280,20 @@ export async function processDueRecurring() {
     revalidatePath("/");
   }
 }
+
+// ---------- Settings ----------
+
+export async function updatePayday(formData: FormData) {
+  await requireAuthenticated();
+  const payday = Math.min(28, Math.max(1, Number(formData.get("payday_of_month")) || 12));
+
+  await (await getDB())
+    .prepare(
+      `INSERT INTO app_settings (id, payday_of_month) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET payday_of_month = excluded.payday_of_month`
+    )
+    .bind(payday)
+    .run();
+
+  revalidatePath("/");
+}

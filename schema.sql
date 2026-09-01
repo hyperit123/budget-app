@@ -45,6 +45,22 @@ CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
 CREATE INDEX IF NOT EXISTS idx_savings_accounts_type ON savings_accounts(type);
 
+CREATE TABLE IF NOT EXISTS net_carryover (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  carried_amount REAL NOT NULL DEFAULT 0,
+  last_processed_month TEXT NOT NULL DEFAULT ''
+);
+
+INSERT OR IGNORE INTO net_carryover (id, carried_amount, last_processed_month)
+VALUES (1, 0, strftime('%Y-%m', 'now'));
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  payday_of_month INTEGER NOT NULL DEFAULT 12 CHECK(payday_of_month BETWEEN 1 AND 28)
+);
+
+INSERT OR IGNORE INTO app_settings (id, payday_of_month) VALUES (1, 12);
+
 -- Starter categories
 INSERT OR IGNORE INTO categories (name, type, color) VALUES
   ('Salary', 'income', '#22c55e'),

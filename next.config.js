@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {};
+const nextConfig = {
+  allowedDevOrigins:['158.36.56.69']
+};
 
 module.exports = nextConfig;
 

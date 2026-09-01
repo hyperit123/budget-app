@@ -1,5 +1,5 @@
 import { getDB } from "@/lib/db";
-import { processDueRecurring } from "./actions";
+import { processDueRecurring, updatePayday } from "./actions";
 import CategoryChart from "@/components/CategoryChart";
 import MonthlyChart from "@/components/MonthlyChart";
 
@@ -78,8 +78,14 @@ export default async function Dashboard() {
   const netWorthRows = (netWorthResult.results || []) as any[];
   const netWorth = netWorthRows.length > 0 ? Number(netWorthRows[0].total) || 0 : 0;
 
+  const settingsResult = await db
+    .prepare(`SELECT payday_of_month FROM app_settings WHERE id = 1`)
+    .all();
+  const settingsRows = (settingsResult.results || []) as any[];
+  const payday = settingsRows.length > 0 ? Number(settingsRows[0].payday_of_month) || 12 : 12;
+
   const net = income - expense - savingsDeposits + savingsWithdrawals + netWorth;
-  const dailyAllowance = getDailyAllowance(net);
+  const dailyAllowance = getDailyAllowance(net, payday);
 
   return (
     <div className="space-y-8">
@@ -101,6 +107,23 @@ export default async function Dashboard() {
           Savings deposits reduce this amount; withdrawals increase it. Savings accounts marked
           "count toward net worth" are also included.
         </div>
+        <form action={updatePayday} className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+          <label htmlFor="payday_of_month" className="text-[10px] text-muted">
+            pay day (day of month)
+          </label>
+          <input
+            id="payday_of_month"
+            name="payday_of_month"
+            type="number"
+            min="1"
+            max="28"
+            defaultValue={payday}
+            className="input w-16 text-xs py-1"
+          />
+          <button className="text-[10px] bg-accent text-bg px-2 py-1 rounded hover:opacity-90 transition-opacity">
+            save
+          </button>
+        </form>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
@@ -133,10 +156,10 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function getDailyAllowance(net: number) {
+function getDailyAllowance(net: number, payday: number) {
   const today = new Date();
-  const target = new Date(today.getFullYear(), today.getMonth(), 12);
-  if (today.getDate() >= 12) target.setMonth(target.getMonth() + 1);
+  const target = new Date(today.getFullYear(), today.getMonth(), payday);
+  if (today.getDate() >= payday) target.setMonth(target.getMonth() + 1);
 
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const days = Math.max(1, Math.ceil((target.getTime() - start.getTime()) / 86400000));
