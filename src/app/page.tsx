@@ -75,7 +75,8 @@ export default async function Dashboard() {
        WHERE include_in_net = 1`
     )
     .all();
-  const netWorth = ((netWorthResult.results?.[0] as any)?.total as number) || 0;
+  const netWorthRows = (netWorthResult.results || []) as any[];
+  const netWorth = netWorthRows.length > 0 ? Number(netWorthRows[0].total) || 0 : 0;
 
   const net = income - expense - savingsDeposits + savingsWithdrawals + netWorth;
   const dailyAllowance = getDailyAllowance(net);
