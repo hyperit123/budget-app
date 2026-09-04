@@ -38,24 +38,24 @@ export default async function CategoriesPage() {
         </form>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         {cats.map((c) => (
           <div
             key={c.id}
-            className="bg-panel border border-border rounded-lg p-3 flex items-center justify-between"
+            className="bg-panel border border-border rounded-lg p-3 flex items-center justify-between gap-2"
           >
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: c.color }} />
-              <span className="text-sm">{c.name}</span>
-              <span className="text-[10px] text-muted">{c.type}</span>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
+              <span className="text-sm truncate">{c.name}</span>
+              <span className="text-[10px] text-muted shrink-0">{c.type}</span>
               {c.user_id === null && (
-                <span className="text-[10px] text-muted border border-border rounded px-1">shared</span>
+                <span className="text-[10px] text-muted border border-border rounded px-1 shrink-0">shared</span>
               )}
             </div>
             {c.user_id === null ? (
-              <span className="text-[10px] text-muted">—</span>
+              <span className="text-[10px] text-muted shrink-0">—</span>
             ) : (
-              <form action={deleteCategory.bind(null, c.id)}>
+              <form action={deleteCategory.bind(null, c.id)} className="shrink-0">
                 <button className="text-muted hover:text-red-400 text-xs">delete</button>
               </form>
             )}
