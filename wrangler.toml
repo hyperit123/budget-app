@@ -3,6 +3,12 @@ main = ".open-next/worker.js"
 compatibility_date = "2026-08-19"
 compatibility_flags = ["nodejs_compat"]
 
+# Custom domain (also configured in the Cloudflare dashboard). Declared here so
+# `wrangler deploy` doesn't strip it from the remote config.
+routes = [
+  { pattern = "budget-app.will-roy.com", zone_name = "will-roy.com", custom_domain = true }
+]
+
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"

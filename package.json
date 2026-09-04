@@ -15,7 +15,12 @@
     "db:migrate:local-savings-transactions": "wrangler d1 execute budget-db --local --file=./migrations/003_link_savings_transactions.sql",
     "db:migrate:remote-savings-transactions": "wrangler d1 execute budget-db --remote --file=./migrations/003_link_savings_transactions.sql",
     "db:migrate:local-transaction-kinds": "wrangler d1 execute budget-db --local --file=./migrations/004_transaction_kinds.sql",
-    "db:migrate:remote-transaction-kinds": "wrangler d1 execute budget-db --remote --file=./migrations/004_transaction_kinds.sql"
+    "db:migrate:remote-transaction-kinds": "wrangler d1 execute budget-db --remote --file=./migrations/004_transaction_kinds.sql",
+    "db:migrate:local-users": "wrangler d1 execute budget-db --local --file=./migrations/007_users_and_ownership.sql",
+    "db:migrate:remote-users": "wrangler d1 execute budget-db --remote --file=./migrations/007_users_and_ownership.sql",
+    "db:migrate:remote-claim": "wrangler d1 execute budget-db --remote --file=./migrations/008_claim_existing_data.sql",
+    "db:migrate:local-recurring-savings": "wrangler d1 execute budget-db --local --file=./migrations/009_recurring_savings.sql",
+    "db:migrate:remote-recurring-savings": "wrangler d1 execute budget-db --remote --file=./migrations/009_recurring_savings.sql"
   },
   "dependencies": {
     "next": "16.3.1",

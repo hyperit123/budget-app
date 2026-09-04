@@ -1,4 +1,5 @@
-import { getDB } from "@/lib/db";
+import { getDB, getPaydayForUser } from "@/lib/db";
+import { getCurrentUserId } from "@/lib/auth";
 import { processDueRecurring, updatePayday } from "./actions";
 import CategoryChart from "@/components/CategoryChart";
 import MonthlyChart from "@/components/MonthlyChart";
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 
 export default async function Dashboard() {
+  const userId = await getCurrentUserId();
+  if (!userId) return null; // layout renders the sign-in screen
   await processDueRecurring();
   const db = await getDB();
 
@@ -17,20 +20,20 @@ export default async function Dashboard() {
     .prepare(
       `SELECT type, COALESCE(SUM(amount),0) as total
        FROM transactions
-       WHERE date >= ? AND savings_account_id IS NULL
+       WHERE user_id = ? AND date >= ? AND savings_account_id IS NULL
        GROUP BY type`
     )
-    .bind(monthStart)
+    .bind(userId, monthStart)
     .all();
 
   const savingsMovements = await db
     .prepare(
       `SELECT type, COALESCE(SUM(amount), 0) as total
        FROM transactions
-       WHERE date >= ? AND savings_account_id IS NOT NULL
+       WHERE user_id = ? AND date >= ? AND savings_account_id IS NOT NULL
        GROUP BY type`
     )
-    .bind(monthStart)
+    .bind(userId, monthStart)
     .all();
 
   let income = 0;
@@ -51,10 +54,10 @@ export default async function Dashboard() {
     .prepare(
       `SELECT c.name as name, c.color as color, COALESCE(SUM(t.amount),0) as value
       FROM transactions t JOIN categories c ON c.id = t.category_id
-      WHERE t.type = 'expense' AND t.date >= ?
+      WHERE t.user_id = ? AND t.type = 'expense' AND t.date >= ?
       GROUP BY c.id ORDER BY value DESC`
     )
-    .bind(monthStart)
+    .bind(userId, monthStart)
     .all();
 
   const monthly = await db
@@ -63,26 +66,24 @@ export default async function Dashboard() {
         SUM(CASE WHEN type='income' THEN amount ELSE 0 END) as income,
         SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) as expense
         FROM transactions
-        WHERE date >= date('now', '-6 months')
+        WHERE user_id = ? AND date >= date('now', '-6 months')
         GROUP BY month ORDER BY month ASC`
     )
+    .bind(userId)
     .all();
 
   const netWorthResult = await db
     .prepare(
       `SELECT COALESCE(SUM(balance), 0) as total
        FROM savings_accounts
-       WHERE include_in_net = 1`
+       WHERE user_id = ? AND include_in_net = 1`
     )
+    .bind(userId)
     .all();
   const netWorthRows = (netWorthResult.results || []) as any[];
   const netWorth = netWorthRows.length > 0 ? Number(netWorthRows[0].total) || 0 : 0;
 
-  const settingsResult = await db
-    .prepare(`SELECT payday_of_month FROM app_settings WHERE id = 1`)
-    .all();
-  const settingsRows = (settingsResult.results || []) as any[];
-  const payday = settingsRows.length > 0 ? Number(settingsRows[0].payday_of_month) || 12 : 12;
+  const payday = await getPaydayForUser(userId);
 
   const net = income - expense - savingsDeposits + savingsWithdrawals + netWorth;
   const dailyAllowance = getDailyAllowance(net, payday);

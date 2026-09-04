@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Link from "next/link";
-import { isAuthenticated } from "@/lib/auth";
-import { login } from "./auth-actions";
+import { getSessionUser } from "@/lib/auth";
+import { login, signup, logout } from "./auth-actions";
+import PasswordInput from "@/components/PasswordInput";
 
 export const metadata: Metadata = {
   title: "Budget",
@@ -17,32 +18,59 @@ export const viewport: Viewport = {
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const authenticated = await isAuthenticated();
+  const authenticated = (await getSessionUser()) !== null;
 
   return (
     <html lang="en">
       <body className="font-mono min-h-screen">
         {!authenticated ? (
           <main className="min-h-screen flex items-center justify-center px-4">
-            <form action={login} className="w-full max-w-sm bg-panel border border-border rounded-lg p-6">
-              <div className="text-accent text-sm tracking-widest mb-2">$ budget</div>     
-              <h1 className="text-xl mb-6">enter password</h1>
-              <label className="block text-xs text-muted mb-2" htmlFor="password">
-                password
-              </label>
-              <input
-                id="password"  
-                name="password" 
-                type="password" 
-                autoComplete="current-password"
-                required
-                autoFocus
-                className="w-full bg-background border border-border rounded px-3 py-2 mb-4 outline-none focus:border-accent"
-              />
-              <button type="submit" className="w-full bg-accent text-background rounded px-3 py-2 hover:opacity-90">
-                unlock
-              </button>
-            </form>
+            <div className="w-full max-w-sm bg-panel border border-border rounded-lg p-6">
+              <div className="text-accent text-sm tracking-widest mb-2">$ budget</div>
+              <h1 className="text-xl mb-6">sign in</h1>
+              <form action={login} className="flex flex-col gap-3">
+                <div>
+                  <label className="block text-xs text-muted mb-2" htmlFor="email">email</label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                    autoFocus
+                    className="w-full bg-bg text-gray-100 border border-border rounded px-3 py-2 outline-none focus:border-accent"
+                  />
+                </div>
+                <PasswordInput
+                  name="access_code"
+                  label="access code"
+                  autoComplete="current-password"
+                  required
+                />
+                <button type="submit" className="w-full bg-accent text-bg rounded px-3 py-2 hover:opacity-90">
+                  unlock
+                </button>
+              </form>
+
+              <details className="mt-6 text-sm">
+                <summary className="cursor-pointer text-muted hover:text-accent">create an account</summary>
+                <form action={signup} className="flex flex-col gap-3 mt-3">
+                  <input name="email" type="email" placeholder="email" required
+                    className="w-full bg-bg text-gray-100 border border-border rounded px-3 py-2 outline-none focus:border-accent" />
+                  <PasswordInput
+                    name="access_code"
+                    placeholder="choose an access code (min 6 chars)"
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                  />
+                  <PasswordInput name="signup_code" placeholder="invite code" required />
+                  <button type="submit" className="w-full border border-accent text-accent rounded px-3 py-2 hover:bg-accent hover:text-bg">
+                    create account
+                  </button>
+                </form>
+              </details>
+            </div>
           </main>
         ) : (
         <div className="max-w-4xl mx-auto px-4">
@@ -64,6 +92,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/categories" className="hover:text-accent transition-colors">
                 categories
               </Link>
+              <Link href="/account" className="hover:text-accent transition-colors">
+                account
+              </Link>
+              <form action={logout}>
+                <button className="hover:text-accent transition-colors">sign out</button>
+              </form>
             </nav>
           </header>
           <main className="py-8">{children}</main>

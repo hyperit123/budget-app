@@ -1,13 +1,16 @@
-import { getDB } from "@/lib/db";
+import { getCategoriesForUser } from "@/lib/db";
+import { getCurrentUserId } from "@/lib/auth";
 import { addCategory, deleteCategory } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 
 export default async function CategoriesPage() {
-  const db = await getDB();
-  const categories = await db.prepare("SELECT * FROM categories ORDER BY type, name").all();
-  const cats = (categories.results || []) as any[];
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
+  const cats = [...(await getCategoriesForUser(userId))].sort(
+    (a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)
+  );
 
   return (
     <div className="space-y-8">
@@ -45,10 +48,17 @@ export default async function CategoriesPage() {
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: c.color }} />
               <span className="text-sm">{c.name}</span>
               <span className="text-[10px] text-muted">{c.type}</span>
+              {c.user_id === null && (
+                <span className="text-[10px] text-muted border border-border rounded px-1">shared</span>
+              )}
             </div>
-            <form action={deleteCategory.bind(null, c.id)}>
-              <button className="text-muted hover:text-red-400 text-xs">delete</button>
-            </form>
+            {c.user_id === null ? (
+              <span className="text-[10px] text-muted">—</span>
+            ) : (
+              <form action={deleteCategory.bind(null, c.id)}>
+                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+              </form>
+            )}
           </div>
         ))}
       </div>

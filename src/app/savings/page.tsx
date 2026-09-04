@@ -3,6 +3,7 @@ import {
   deleteSavingsAccount,
 } from "../actions";
 import { getDB } from "@/lib/db";
+import { getCurrentUserId } from "@/lib/auth";
 import SavingsAffordability from "@/components/SavingsAffordability";
 import SavingsIncludeInNet from "@/components/SavingsIncludeInNet";
 
@@ -17,9 +18,12 @@ const accountTypes = {
 } as const;
 
 export default async function SavingsPage() {
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
   const db = await getDB();
   const result = await db
-    .prepare("SELECT * FROM savings_accounts ORDER BY type, name")
+    .prepare("SELECT * FROM savings_accounts WHERE user_id = ? ORDER BY type, name")
+    .bind(userId)
     .all();
   const accounts = (result.results || []) as SavingsAccountRow[];
   const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);

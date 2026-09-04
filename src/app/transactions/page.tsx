@@ -1,23 +1,30 @@
-import { getDB } from "@/lib/db";
+import { getDB, getCategoriesForUser } from "@/lib/db";
+import { getCurrentUserId } from "@/lib/auth";
 import { addSavingsMovement, addTransaction, deleteTransaction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 
 export default async function TransactionsPage() {
+  const userId = await getCurrentUserId();
+  if (!userId) return null;
   const db = await getDB();
 
-  const categories = await db.prepare("SELECT * FROM categories ORDER BY name").all();
-  const savingsAccounts = await db.prepare("SELECT id, name, balance FROM savings_accounts ORDER BY name").all();
+  const cats = await getCategoriesForUser(userId);
+  const savingsAccounts = await db
+    .prepare("SELECT id, name, balance FROM savings_accounts WHERE user_id = ? ORDER BY name")
+    .bind(userId)
+    .all();
   const transactions = await db
     .prepare(
       `SELECT t.*, c.name as category_name, c.color as category_color
         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.user_id = ?
        ORDER BY t.date DESC, t.id DESC LIMIT 100`
     )
+    .bind(userId)
     .all();
 
-  const cats = (categories.results || []) as any[];
   const savings = (savingsAccounts.results || []) as any[];
   const txns = (transactions.results || []) as any[];
 
@@ -99,14 +106,74 @@ export default async function TransactionsPage() {
           <Field label="description">
             <input name="description" type="text" className="input" placeholder="optional" />
           </Field>
+          <p className="text-[10px] text-muted sm:col-span-2 lg:col-span-5">
+            need this every month? set it up on the recurring tab as a savings transfer.
+          </p>
           <button className="sm:col-span-2 lg:col-span-5 mt-1 bg-accent text-bg text-sm py-2 rounded hover:opacity-90 transition-opacity">
             log savings movement
           </button>
         </form>
       </div>
 
-      <div className="bg-panel border border-border rounded-lg overflow-x-auto">
-        <table className="w-full min-w-[620px] text-sm">
+      {/* mobile: stacked cards */}
+      <div className="space-y-2 sm:hidden">
+        {txns.map((t) => (
+          <div key={t.id} className="bg-panel border border-border rounded-lg p-3 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate">{t.description || "—"}</div>
+                <div className="text-[10px] text-muted mt-0.5">{t.date}</div>
+                {t.savings_account_id && (
+                  <div className="text-[10px] text-green-400">
+                    {t.type === "income" ? "withdrawal from" : "deposit to"} savings
+                  </div>
+                )}
+              </div>
+              <div
+                className={`shrink-0 text-right ${
+                  t.type === "income" ? "text-green-400" : "text-accent"
+                }`}
+              >
+                {t.type === "income" ? "+" : "-"}
+                {t.amount.toFixed(2)}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`text-xs ${
+                    t.transaction_kind === "income"
+                      ? "text-green-400"
+                      : t.transaction_kind === "payment"
+                        ? "text-sky-400"
+                        : "text-accent"
+                  }`}
+                >
+                  {t.transaction_kind || (t.type === "income" ? "income" : "expense")}
+                </span>
+                {t.category_name && (
+                  <span
+                    className="px-2 py-0.5 rounded text-xs"
+                    style={{ background: `${t.category_color}22`, color: t.category_color }}
+                  >
+                    {t.category_name}
+                  </span>
+                )}
+              </div>
+              <form action={deleteTransaction.bind(null, t.id)}>
+                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+              </form>
+            </div>
+          </div>
+        ))}
+        {txns.length === 0 && (
+          <div className="text-center text-muted py-6 text-sm">no transactions yet</div>
+        )}
+      </div>
+
+      {/* desktop: table */}
+      <div className="hidden sm:block bg-panel border border-border rounded-lg overflow-x-auto">
+        <table className="w-full text-sm">
           <thead className="text-muted text-xs border-b border-border">
             <tr>
               <th className="text-left p-3">date</th>
