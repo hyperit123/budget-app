@@ -15,3 +15,29 @@ body {
 .input {
   @apply w-full bg-bg border border-border rounded px-2 py-1.5 text-sm text-gray-100 focus:outline-none focus:border-accent;
 }
+
+/* Stop mobile browsers from inflating text on rotate. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* No double-tap-to-zoom on controls, so taps register immediately. */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+}
+
+/* iOS zooms into any focused field under 16px; keep phones at 16px. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

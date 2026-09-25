@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import Link from "next/link";
 import { getSessionUser } from "@/lib/auth";
 import { login, signup, logout } from "./auth-actions";
 import PasswordInput from "@/components/PasswordInput";
+import NavLinks from "@/components/NavLinks";
 
 export const metadata: Metadata = {
   title: "Budget",
@@ -74,33 +74,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
         ) : (
         <div className="max-w-4xl mx-auto px-4">
-          <header className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:py-6 border-b border-border">
+          <header className="flex flex-wrap items-center justify-between gap-y-3 py-4 border-b border-border sm:flex-nowrap sm:py-6">
             <span className="text-accent text-sm tracking-widest">$ budget</span>
-            <nav className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted sm:gap-5 sm:text-sm">
-              <Link href="/" className="hover:text-accent transition-colors">
-                dashboard
-              </Link>
-              <Link href="/transactions" className="hover:text-accent transition-colors">
-                transactions
-              </Link>
-              <Link href="/recurring" className="hover:text-accent transition-colors">
-                recurring
-              </Link>
-              <Link href="/savings" className="hover:text-accent transition-colors">
-                savings
-              </Link>
-              <Link href="/categories" className="hover:text-accent transition-colors">
-                categories
-              </Link>
-              <Link href="/account" className="hover:text-accent transition-colors">
-                account
-              </Link>
-              <form action={logout}>
-                <button className="hover:text-accent transition-colors">sign out</button>
-              </form>
-            </nav>
+            <NavLinks className="order-last w-full sm:order-none sm:ml-auto sm:w-auto" />
+            <form action={logout} className="sm:ml-5">
+              <button className="px-2 py-2 -mr-2 text-sm text-muted hover:text-accent transition-colors sm:p-0 sm:mr-0">
+                sign out
+              </button>
+            </form>
           </header>
-          <main className="py-8">{children}</main>
+          <main className="py-6 sm:py-8">{children}</main>
         </div>
         )}
       </body>

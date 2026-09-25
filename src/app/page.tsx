@@ -109,7 +109,7 @@ export default async function Dashboard() {
           "count toward net worth" are also included.
         </div>
         <form action={updatePayday} className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
-          <label htmlFor="payday_of_month" className="text-[10px] text-muted">
+          <label htmlFor="payday_of_month" className="text-xs text-muted sm:text-[10px]">
             pay day (day of month)
           </label>
           <input
@@ -119,9 +119,9 @@ export default async function Dashboard() {
             min="1"
             max="28"
             defaultValue={payday}
-            className="input w-16 text-xs py-1"
+            className="input w-20 text-xs py-1.5 sm:w-16 sm:py-1"
           />
-          <button className="text-[10px] bg-accent text-bg px-2 py-1 rounded hover:opacity-90 transition-opacity">
+          <button className="text-sm bg-accent text-bg px-3 py-1.5 rounded sm:text-[10px] sm:px-2 sm:py-1 hover:opacity-90 transition-opacity">
             save
           </button>
         </form>
@@ -150,7 +150,7 @@ function StatCard({ label, value, color }: { label: string; value: number; color
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-panel border border-border rounded-lg p-4">
+    <div className="min-w-0 bg-panel border border-border rounded-lg p-4">
       <div className="text-xs text-muted mb-2">{title}</div>
       {children}
     </div>
