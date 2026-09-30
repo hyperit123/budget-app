@@ -1,6 +1,8 @@
 import type { Config } from "tailwindcss";
 
 export default {
+  // Hover styles only on real pointers, so tapped links on phones don't stay highlighted.
+  future: { hoverOnlyWhenSupported: true },
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {

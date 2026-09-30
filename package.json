@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "preview": "next build && wrangler pages dev out",
+    "deploy": "next build && wrangler pages deploy out --project-name=budget-app",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p functions",
     "db:migrate:local": "wrangler d1 execute budget-db --local --file=./schema.sql",
     "db:migrate:remote": "wrangler d1 execute budget-db --remote --file=./schema.sql",
     "db:migrate:local-preferences": "wrangler d1 execute budget-db --local --file=./migrations/002_savings_affordability_preference.sql",
@@ -24,20 +24,18 @@
   },
   "dependencies": {
     "next": "16.3.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "recharts": "^2.12.7"
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.0.0",
     "@cloudflare/workers-types": "^5.20260815.1",
-    "typescript": "^5.5.4",
     "@types/node": "^20.14.15",
-    "@types/react": "^18.3.3",
-    "@types/react-dom": "^18.3.0",
-    "tailwindcss": "^3.4.9",
-    "postcss": "^8.4.41",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.41",
+    "tailwindcss": "^3.4.9",
+    "typescript": "^5.5.4",
     "wrangler": "^4.0.0"
   }
 }

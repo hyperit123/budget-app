@@ -1,7 +1,8 @@
 # Budget App
 
 Personal budget tracker: transactions, categories, recurring bills/income, savings accounts, and charts.
-Runs on Cloudflare Workers with OpenNext and Cloudflare D1 (SQLite) as the database.
+A static Next.js site (`output: "export"`) on **Cloudflare Pages**, backed by a small API in
+`functions/api/` (Pages Functions) and **Cloudflare D1** (SQLite). Same layout as jackknife-app.
 
 ## Setup
 
@@ -39,18 +40,51 @@ one-time preference migration:
 npm run db:migrate:remote-preferences
 ```
 
-## 3. Local dev
+## 3. Secrets
 
-Regular `next dev` won't have access to D1. Use the Pages-flavored dev server instead:
+The API needs two secrets. For local dev, put them in `.dev.vars` (git-ignored):
 
-```bash
-npm run preview
+```
+SESSION_SECRET=any-long-random-string
+SIGNUP_CODE=the-invite-code-for-new-accounts
 ```
 
-(This builds the Cloudflare Pages output first, then runs it with `wrangler pages dev`,
-which wires up the D1 binding locally against your `--local` database.)
+In production set them on the Pages project (Settings -> Variables and Secrets, or
+`npx wrangler pages secret put SESSION_SECRET --project-name=budget-app`). Reuse the
+existing `SESSION_SECRET` (or `PASSWORD`) value and everyone stays signed in across the move.
+Do not also list them under `[vars]` in `wrangler.toml`.
 
-## 4. Savings accounts
+## 4. Local dev
+
+```bash
+npm run preview   # next build, then wrangler pages dev on http://localhost:8788
+```
+
+This serves the static site and the API together against your local D1 database.
+Plain `next dev` only serves the UI (no `/api`), so use it just for styling work.
+
+## 5. Deploy
+
+```bash
+npm run deploy    # next build && wrangler pages deploy out --project-name=budget-app
+```
+
+First time only: create the Pages project (`npx wrangler pages project create budget-app`),
+set the two secrets above, and point the `budget-app.will-roy.com` custom domain at the Pages
+project (remove it from the old Worker first). `wrangler.toml` supplies the D1 binding.
+
+## How it is put together
+
+- `src/app` - pages (client components). `(app)/` is the signed-in area behind `AppShell`;
+  `/login` and `/signup` are outside it.
+- `src/lib/store.ts` - a tiny stale-while-revalidate cache: tabs show the last data at once and
+  refresh in the background; edits update the screen first and then confirm with the server.
+- `src/lib/auth.tsx` - one shared session store, remembered per tab so the shell renders instantly.
+- `src/components/charts.tsx` - the donut and bar charts are plain SVG (no charting library).
+- `functions/api/*` - one file per endpoint. Every handler is wrapped in `authed(...)` and filters
+  its queries by the signed-in user's id.
+
+## 6. Savings accounts
 
 Open `/savings` to create emergency, holiday, home deposit, retirement, or
 general savings accounts. Each account supports a starting balance, target,
@@ -65,26 +99,13 @@ Regular transactions can be labeled as `expense`, `payment`, or `income`.
 Payments count as spending in the dashboard while remaining distinct in the
 transaction log.
 
-## 5. Deploy
-
-```bash
-npm run deploy
-```
-
-Deploy with `npm run deploy`. The D1 binding is read from `wrangler.toml`.
-Set the production login password separately with:
-
-```bash
-npx wrangler secret put PASSWORD
-```
-
 ## Notes
 
-- The app has a password gate. Keep the password in `.dev.vars` locally or in
-  the Worker secret named `PASSWORD` in production.
+- Accounts sign in with an email and an access code; new accounts need the invite code
+  (`SIGNUP_CODE`). Sessions are a signed HttpOnly cookie for 30 days.
 - Recurring items auto-post as real transactions the next time you load the
   dashboard on/after their due date (handled in `processDueRecurring` in
-  `src/app/actions.ts`), and catch up automatically if you don't open the app
+  `functions/api/_recurring.ts`), and catch up automatically if you don't open the app
   for a while.
-- All amounts are unitless — labeled "kr" in the UI, change that in
-  `page.tsx` / `transactions/page.tsx` if you want a different currency.
+- All amounts are unitless — labeled "kr" in the UI, change `kr` in
+  `src/lib/format.ts` (and the few labels in `src/app`) for a different currency.
