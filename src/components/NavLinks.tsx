@@ -17,7 +17,7 @@ export default function NavLinks({ className = "" }: { className?: string }) {
 
   return (
     <nav
-      className={`-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm text-muted [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 ${className}`}
+      className={`flex flex-wrap gap-2 text-sm text-muted sm:gap-5 ${className}`}
     >
       {links.map(({ href, label }) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
