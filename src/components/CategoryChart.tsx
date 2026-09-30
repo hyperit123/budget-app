@@ -26,9 +26,14 @@ export default function CategoryChart({ data }: { data: Slice[] }) {
         </Pie>
         <Tooltip
           contentStyle={{ background: "#171a21", border: "1px solid #262b36", fontSize: 12 }}
+          itemStyle={{ color: "#f3f4f6" }}
+          labelStyle={{ color: "#f3f4f6" }}
           formatter={(value: number) => `${value.toFixed(2)} kr`}
         />
-        <Legend wrapperStyle={{ fontSize: 12, color: "#8b93a5" }} />
+        <Legend
+          wrapperStyle={{ fontSize: 12 }}
+          formatter={(value) => <span style={{ color: "#f3f4f6" }}>{value}</span>}
+        />
       </PieChart>
     </ResponsiveContainer>
   );
