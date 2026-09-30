@@ -36,12 +36,12 @@ export default function PasswordInput({
           autoComplete={autoComplete}
           required={required}
           minLength={minLength}
-          className="w-full bg-bg text-gray-100 border border-border rounded px-3 py-2 pr-16 outline-none focus:border-accent"
+          className="input pr-16"
         />
         <button
           type="button"
           onClick={() => setShow((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] uppercase tracking-wide text-muted hover:text-accent"
+          className="absolute right-1 top-1/2 flex h-10 -translate-y-1/2 items-center px-2 text-[10px] uppercase tracking-wide text-muted hover:text-accent"
           aria-label={show ? "hide code" : "show code"}
         >
           {show ? "hide" : "show"}

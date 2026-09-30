@@ -5,6 +5,9 @@
 body {
   background: #0f1115;
   color: #e5e7eb;
+  /* Safety net: nothing should ever push the page wider than the screen. */
+  overflow-x: clip;
+  overflow-wrap: anywhere;
 }
 
 ::selection {
@@ -28,25 +31,6 @@ body {
   }
 }
 
-/* Safety net: nothing should ever push the page wider than the screen. */
-body {
-  overflow-x: clip;
-  overflow-wrap: anywhere;
-}
-
-/* iOS gives date/color inputs an intrinsic width that can overflow grid cells. */
-input[type="date"],
-input[type="color"] {
-  min-width: 0;
-  max-width: 100%;
-  -webkit-appearance: none;
-  appearance: none;
-}
-input[type="date"] {
-  min-height: 2.25rem;
-  text-align: left;
-}
-
 /* Stop mobile browsers from inflating text on rotate. */
 html {
   -webkit-text-size-adjust: 100%;
@@ -64,6 +48,19 @@ summary {
   touch-action: manipulation;
 }
 
+/* iOS gives date/color inputs an intrinsic width that can overflow grid cells. */
+input[type="date"],
+input[type="color"] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"] {
+  min-height: 2.25rem;
+  text-align: left;
+}
+
 /* iOS zooms into any focused field under 16px; keep phones at 16px. */
 @media (max-width: 639px) {
   input,
@@ -71,10 +68,4 @@ summary {
   textarea {
     font-size: 16px !important;
   }
-}
-
-/* Chart tooltips: recharts defaults item text to black; keep it readable on the dark panel. */
-.recharts-tooltip-item,
-.recharts-tooltip-label {
-  color: #f3f4f6 !important;
 }
