@@ -28,7 +28,7 @@ export default function SavingsAffordability({
 
   return (
     <div className="border-t border-border pt-3">
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-xs text-muted sm:min-h-0 sm:gap-2">
         <input
           type="checkbox"
           checked={enabled}
@@ -38,7 +38,7 @@ export default function SavingsAffordability({
             await toggleSavingsAffordability(accountId, nextValue);
             router.refresh();
           }}
-          className="accent-accent"
+          className="h-5 w-5 shrink-0 accent-accent sm:h-4 sm:w-4"
         />
         show affordability checks
       </label>

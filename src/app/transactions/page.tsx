@@ -161,7 +161,7 @@ export default async function TransactionsPage() {
                 )}
               </div>
               <form action={deleteTransaction.bind(null, t.id)}>
-                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+                <button className="tap text-muted hover:text-red-400 text-xs">delete</button>
               </form>
             </div>
           </div>
@@ -223,7 +223,7 @@ export default async function TransactionsPage() {
                 </td>
                 <td className="p-3 text-right">
                   <form action={deleteTransaction.bind(null, t.id)}>
-                    <button className="text-muted hover:text-red-400 text-xs">delete</button>
+                    <button className="tap text-muted hover:text-red-400 text-xs">delete</button>
                   </form>
                 </td>
               </tr>
@@ -252,7 +252,7 @@ function Field({
   className?: string;
 }) {
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className}`}>
       <label className="block text-[10px] text-muted mb-1">{label}</label>
       {children}
     </div>

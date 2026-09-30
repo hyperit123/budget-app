@@ -78,7 +78,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <span className="text-accent text-sm tracking-widest">$ budget</span>
             <NavLinks className="order-last w-full sm:order-none sm:ml-auto sm:w-auto" />
             <form action={logout} className="sm:ml-5">
-              <button className="px-2 py-2 -mr-2 text-sm text-muted hover:text-accent transition-colors sm:p-0 sm:mr-0">
+              <button className="min-h-[44px] px-2 -mr-2 text-sm text-muted hover:text-accent transition-colors sm:min-h-0 sm:p-0 sm:mr-0">
                 sign out
               </button>
             </form>

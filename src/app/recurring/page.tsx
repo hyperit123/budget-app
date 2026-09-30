@@ -36,18 +36,18 @@ export default async function RecurringPage() {
           new recurring item — auto-logs as a transaction each time it's due
         </div>
         <form action={addRecurring} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-6 lg:gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">amount</label>
             <input name="amount" type="number" step="0.01" min="0" required className="input" />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">type</label>
             <select name="type" className="input" defaultValue="expense">
               <option value="expense">expense</option>
               <option value="income">income</option>
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">category</label>
             <select name="category_id" className="input">
               <option value="">—</option>
@@ -58,7 +58,7 @@ export default async function RecurringPage() {
               ))}
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">frequency</label>
             <select name="frequency" className="input" defaultValue="monthly">
               <option value="weekly">weekly</option>
@@ -66,7 +66,7 @@ export default async function RecurringPage() {
               <option value="yearly">yearly</option>
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">next due</label>
             <input
               name="next_due"
@@ -75,7 +75,7 @@ export default async function RecurringPage() {
               defaultValue={new Date().toISOString().slice(0, 10)}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">description</label>
             <input name="description" type="text" className="input" placeholder="e.g. Rent" />
           </div>
@@ -91,11 +91,11 @@ export default async function RecurringPage() {
             new recurring savings transfer — auto-moves money in or out of a savings account each time it's due
           </div>
           <form action={addRecurringSavings} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-6 lg:gap-2">
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">amount</label>
               <input name="amount" type="number" step="0.01" min="0.01" required className="input" />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">account</label>
               <select name="savings_account_id" className="input" required>
                 {savings.map((s) => (
@@ -105,14 +105,14 @@ export default async function RecurringPage() {
                 ))}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">movement</label>
               <select name="direction" className="input" defaultValue="deposit">
                 <option value="deposit">deposit</option>
                 <option value="withdraw">withdrawal</option>
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">frequency</label>
               <select name="frequency" className="input" defaultValue="monthly">
                 <option value="weekly">weekly</option>
@@ -120,7 +120,7 @@ export default async function RecurringPage() {
                 <option value="yearly">yearly</option>
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">next due</label>
               <input
                 name="next_due"
@@ -129,7 +129,7 @@ export default async function RecurringPage() {
                 defaultValue={new Date().toISOString().slice(0, 10)}
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10px] text-muted mb-1">description</label>
               <input name="description" type="text" className="input" placeholder="optional" />
             </div>
@@ -146,7 +146,7 @@ export default async function RecurringPage() {
             key={r.id}
             className="bg-panel border border-border rounded-lg p-3 flex flex-col items-stretch gap-3 text-sm sm:flex-row sm:items-center sm:justify-between"
           >
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 className={`px-2 py-0.5 rounded text-xs ${
                   r.active ? "bg-green-400/20 text-green-400" : "bg-gray-500/20 text-muted"
@@ -169,18 +169,18 @@ export default async function RecurringPage() {
                 {r.frequency} · next {r.next_due}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0 sm:justify-end">
               <span className={r.type === "income" ? "text-green-400" : "text-accent"}>
                 {r.type === "income" ? "+" : "-"}
                 {r.amount.toFixed(2)}
               </span>
               <form action={toggleRecurring.bind(null, r.id, !r.active)}>
-                <button className="text-muted hover:text-accent text-xs">
+                <button className="tap text-muted hover:text-accent text-xs">
                   {r.active ? "pause" : "resume"}
                 </button>
               </form>
               <form action={deleteRecurring.bind(null, r.id)}>
-                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+                <button className="tap text-muted hover:text-red-400 text-xs">delete</button>
               </form>
             </div>
           </div>

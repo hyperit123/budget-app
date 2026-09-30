@@ -17,18 +17,18 @@ export default async function CategoriesPage() {
       <div className="bg-panel border border-border rounded-lg p-4">
         <div className="text-xs text-muted mb-3">new category</div>
         <form action={addCategory} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 lg:gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">name</label>
             <input name="name" required className="input" placeholder="e.g. Utilities" />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">type</label>
             <select name="type" className="input" defaultValue="expense">
               <option value="expense">expense</option>
               <option value="income">income</option>
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] text-muted mb-1">color</label>
             <input name="color" type="color" defaultValue="#f59e0b" className="input h-[34px] p-1" />
           </div>
@@ -56,7 +56,7 @@ export default async function CategoriesPage() {
               <span className="text-[10px] text-muted shrink-0">—</span>
             ) : (
               <form action={deleteCategory.bind(null, c.id)} className="shrink-0">
-                <button className="text-muted hover:text-red-400 text-xs">delete</button>
+                <button className="tap text-muted hover:text-red-400 text-xs">delete</button>
               </form>
             )}
           </div>

@@ -13,7 +13,38 @@ body {
 }
 
 .input {
-  @apply w-full bg-bg border border-border rounded px-2 py-1.5 text-sm text-gray-100 focus:outline-none focus:border-accent;
+  @apply w-full min-w-0 max-w-full bg-bg border border-border rounded px-2 py-1.5 text-sm text-gray-100 focus:outline-none focus:border-accent;
+}
+
+/* Small text buttons/labels: comfortably tappable (~44px) on phones only. */
+.tap {
+  @apply inline-flex items-center;
+}
+@media (max-width: 639px) {
+  .tap {
+    min-height: 44px;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
+/* Safety net: nothing should ever push the page wider than the screen. */
+body {
+  overflow-x: clip;
+  overflow-wrap: anywhere;
+}
+
+/* iOS gives date/color inputs an intrinsic width that can overflow grid cells. */
+input[type="date"],
+input[type="color"] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"] {
+  min-height: 2.25rem;
+  text-align: left;
 }
 
 /* Stop mobile browsers from inflating text on rotate. */

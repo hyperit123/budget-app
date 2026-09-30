@@ -51,7 +51,7 @@ export default async function AccountPage({
           never removed, and account balances are unaffected. This cannot be undone.
         </p>
         <form action={deleteOldTransactions} className="flex items-end gap-2">
-          <label className="text-[11px] text-muted">
+          <label className="min-w-0 flex-1 text-[11px] text-muted">
             older than
             <select name="months" defaultValue="6" className="input mt-1">
               <option value="3">3 months</option>
@@ -63,7 +63,7 @@ export default async function AccountPage({
           </label>
           <button
             type="submit"
-            className="border border-border text-muted rounded px-3 py-2 text-sm hover:border-accent hover:text-accent transition-colors"
+            className="shrink-0 border border-border text-muted rounded px-3 py-2 text-sm hover:border-accent hover:text-accent transition-colors"
           >
             delete
           </button>

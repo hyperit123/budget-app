@@ -144,7 +144,7 @@ export default async function SavingsPage() {
               <div className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-muted">12-month forecast: <span className="text-green-400">{forecast.toFixed(2)} kr</span></div>
                 <form action={deleteSavingsAccount.bind(null, account.id)}>
-                  <button className="text-muted hover:text-red-400 rounded px-2 py-2">delete account</button>
+                  <button className="tap text-muted hover:text-red-400 rounded">delete account</button>
                 </form>
               </div>
             </div>
@@ -200,7 +200,7 @@ function Summary({ label, value }: { label: string; value: number }) {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label className="block text-[10px] text-muted mb-1">{label}</label>
       {children}
     </div>

@@ -108,7 +108,7 @@ export default async function Dashboard() {
           Savings deposits reduce this amount; withdrawals increase it. Savings accounts marked
           "count toward net worth" are also included.
         </div>
-        <form action={updatePayday} className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+        <form action={updatePayday} className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border">
           <label htmlFor="payday_of_month" className="text-xs text-muted sm:text-[10px]">
             pay day (day of month)
           </label>

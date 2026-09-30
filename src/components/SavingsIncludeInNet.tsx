@@ -17,7 +17,7 @@ export default function SavingsIncludeInNet({
   const [included, setIncluded] = useState(initiallyIncluded);
 
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+    <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-xs text-muted sm:min-h-0 sm:gap-2">
       <input
         type="checkbox"
         checked={included}
@@ -27,7 +27,7 @@ export default function SavingsIncludeInNet({
           await toggleSavingsIncludeInNet(accountId, nextValue);
           router.refresh();
         }}
-        className="accent-accent"
+        className="h-5 w-5 shrink-0 accent-accent sm:h-4 sm:w-4"
       />
       count toward net worth
     </label>
