@@ -1,4 +1,4 @@
-# Budget App
+# Budget App v2
 
 Personal budget tracker: transactions, categories, recurring bills/income, savings accounts, and charts.
 A static Next.js site (`output: "export"`) on **Cloudflare Pages**, backed by a small API in
