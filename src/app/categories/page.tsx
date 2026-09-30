@@ -42,19 +42,21 @@ export default async function CategoriesPage() {
         {cats.map((c) => (
           <div
             key={c.id}
-            className="bg-panel border border-border rounded-lg p-3 flex items-center justify-between gap-2"
+            className="min-w-0 bg-panel border border-border rounded-lg p-3 flex items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <div className="flex min-w-0 items-center gap-3">
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
-              <span className="text-sm truncate">{c.name}</span>
-              <span className="text-[10px] text-muted shrink-0">{c.type}</span>
-              {c.user_id === null && (
-                <span className="text-[10px] text-muted border border-border rounded px-1 shrink-0">shared</span>
-              )}
+              <div className="min-w-0">
+                <div className="text-sm truncate">{c.name}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted">
+                  <span>{c.type}</span>
+                  {c.user_id === null && (
+                    <span className="border border-border rounded px-1">shared</span>
+                  )}
+                </div>
+              </div>
             </div>
-            {c.user_id === null ? (
-              <span className="text-[10px] text-muted shrink-0">—</span>
-            ) : (
+            {c.user_id !== null && (
               <form action={deleteCategory.bind(null, c.id)} className="shrink-0">
                 <button className="tap text-muted hover:text-red-400 text-xs">delete</button>
               </form>
