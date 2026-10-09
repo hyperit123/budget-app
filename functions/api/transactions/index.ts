@@ -4,15 +4,21 @@ import {
 
 const KINDS = ["expense", "payment", "income", "savings"] as const;
 
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 2000;
+
 /**
- * The newest 100 transactions, optionally narrowed with
+ * The newest transactions, optionally narrowed with
  *   ?kind=expense|payment|income|savings   and/or   ?category=<id>|none
- * plus the categories and savings accounts the forms and filters need.
+ * `?limit=` says how many to return (default 50); `hasMore` says whether there
+ * are older ones, so the page can offer "load more". Also returns the
+ * categories and savings accounts the forms and filters need.
  */
 export const onRequestGet = authed(async ({ request, env }, userId) => {
   const params = new URL(request.url).searchParams;
   const kind = oneOf(params.get("kind"), KINDS);
   const category = params.get("category");
+  const limit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(params.get("limit"))) || DEFAULT_LIMIT));
 
   const where = ["t.user_id = ?"];
   const binds: (string | number)[] = [userId];
@@ -33,14 +39,16 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
               c.name AS category_name, c.color AS category_color
          FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
         WHERE ${where.join(" AND ")}
-        ORDER BY t.date DESC, t.id DESC LIMIT 100`,
+        ORDER BY t.date DESC, t.id DESC LIMIT ?`,
     )
-      .bind(...binds)
+      // One extra row tells us whether anything older is left.
+      .bind(...binds, limit + 1)
       .all(),
     categoriesFor(env, userId),
     savingsNamesFor(env, userId),
   ]);
-  return json({ transactions: transactions.results ?? [], categories, savings });
+  const rows = transactions.results ?? [];
+  return json({ transactions: rows.slice(0, limit), hasMore: rows.length > limit, categories, savings });
 });
 
 export const onRequestPost = authed(async ({ request, env }, userId) => {

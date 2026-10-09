@@ -10,19 +10,33 @@ import { Chip, Empty, Field, Form, Loaded, Panel, Skeleton, SubmitButton, TextBu
 
 const KEY = "/api/transactions";
 
+const PAGE_SIZE = 50;
+
 export default function TransactionsPage() {
   const [kind, setKind] = useState("");
   const [category, setCategory] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
-  const query = new URLSearchParams();
+  const query = new URLSearchParams({ limit: String(limit) });
   if (kind) query.set("kind", kind);
   if (category) query.set("category", category);
-  const listKey = query.size > 0 ? `${KEY}?${query}` : KEY;
+  const listKey = `${KEY}?${query}`;
 
-  // The forms and filter options come from the unfiltered load, so changing a
-  // filter only refreshes the list below them.
-  const base = useApi<TransactionsData>(KEY);
+  // The forms and filter options come from a tiny separate load, so changing a
+  // filter or loading more only refreshes the list below them.
+  const base = useApi<TransactionsData>(`${KEY}?limit=1`);
   const list = useApi<TransactionsData>(listKey);
+
+  // Keep showing the previous list while the next one loads, so "load more"
+  // doesn't blank the page and jump the scroll position.
+  const [previous, setPrevious] = useState<TransactionsData>();
+  if (list.data && list.data !== previous) setPrevious(list.data);
+  const shown = list.data ?? previous;
+
+  const changeFilter = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setLimit(PAGE_SIZE);
+  };
 
   return (
     <Loaded state={base}>
@@ -36,15 +50,32 @@ export default function TransactionsPage() {
               categories={d.categories}
               kind={kind}
               category={category}
-              onKind={setKind}
-              onCategory={setCategory}
+              onKind={changeFilter(setKind)}
+              onCategory={changeFilter(setCategory)}
             />
-            {list.data ? (
-              <TransactionList
-                transactions={list.data.transactions}
-                listKey={listKey}
-                filtered={listKey !== KEY}
-              />
+            {shown ? (
+              <div className={list.data ? "" : "opacity-60 transition-opacity"}>
+                <TransactionList
+                  transactions={shown.transactions}
+                  listKey={listKey}
+                  filtered={kind !== "" || category !== ""}
+                />
+                {shown.hasMore && (
+                  <button
+                    onClick={() => setLimit((n) => n + PAGE_SIZE)}
+                    disabled={!list.data}
+                    className="mt-3 w-full rounded border border-border py-2 text-sm text-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
+                  >
+                    {list.data ? `load ${PAGE_SIZE} more` : "loading…"}
+                  </button>
+                )}
+                {shown.transactions.length > 0 && (
+                  <p className="mt-2 text-center text-[10px] text-muted">
+                    showing {shown.transactions.length}
+                    {shown.hasMore ? "" : " · that's all of them"}
+                  </p>
+                )}
+              </div>
             ) : (
               <Skeleton className="h-32 animate-pulse" />
             )}
@@ -221,8 +252,7 @@ function TransactionList({
 
   async function remove(id: number) {
     const without = (d: TransactionsData) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== id) });
-    setData<TransactionsData>(KEY, without);
-    if (listKey !== KEY) setData<TransactionsData>(listKey, without);
+    setData<TransactionsData>(listKey, without);
     try {
       await del(`${KEY}/${id}`);
     } finally {
