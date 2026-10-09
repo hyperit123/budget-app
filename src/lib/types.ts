@@ -33,6 +33,8 @@ export interface Transaction {
 
 export interface TransactionsData {
   transactions: Transaction[];
+  /** True when older transactions exist beyond the ones returned. */
+  hasMore: boolean;
   categories: Category[];
   savings: SavingsOption[];
 }

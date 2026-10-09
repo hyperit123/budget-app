@@ -33,7 +33,9 @@ export default function DashboardPage() {
               <div className="text-xs text-muted mb-1">daily available from net income</div>
               <div className={`text-2xl ${tone(allowance.amount)}`}>{allowance.amount.toFixed(2)} kr/day</div>
               <div className="text-xs text-muted mt-1">
-                {allowance.days} days until {allowance.dateLabel} · based on {kr(net)} net available
+                {allowance.days} days until {allowance.dateLabel}
+                {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`} · based on {kr(net)} net
+                available
               </div>
               <div className="text-[10px] text-muted mt-2">
                 Savings deposits reduce this amount; withdrawals increase it. Savings accounts marked
