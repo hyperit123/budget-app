@@ -36,7 +36,7 @@ export const onRequestDelete = authed(async ({ request, env }, userId) => {
   // Shared categories (user_id IS NULL) are left alone. Children go before
   // parents so foreign keys never trip.
   await env.DB.batch([
-    ...["transactions", "recurring", "savings_accounts", "categories", "app_settings", "net_carryover"].map(
+    ...["sessions", "transactions", "recurring", "savings_accounts", "categories", "app_settings", "net_carryover"].map(
       (table) => env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(userId),
     ),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId),

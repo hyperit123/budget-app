@@ -2,11 +2,20 @@
 
 export interface Env {
   DB: D1Database;
-  /** HMAC key for signing session cookies. Falls back to PASSWORD if unset. */
-  SESSION_SECRET?: string;
-  PASSWORD?: string;
-  /** Shared invite code required to create an account. */
+  // Optional. When unset, DEFAULT_SIGNUP_CODE below is used instead.
   SIGNUP_CODE?: string;
+}
+
+// Built-in fallback invite code so signups work before any secret is set (the
+// same approach as jackknife-app). Override it with a secret, which Pages keeps
+// separately for Production and Preview:
+//   npx wrangler pages secret put SIGNUP_CODE --project-name=budget-app
+export const DEFAULT_SIGNUP_CODE = "budget-crew";
+
+/** The invite code actually in effect, and whether it is the built-in default. */
+export function resolveSignupCode(env: Env): { code: string; usingDefault: boolean } {
+  const secret = (env.SIGNUP_CODE || "").trim();
+  return secret ? { code: secret, usingDefault: false } : { code: DEFAULT_SIGNUP_CODE, usingDefault: true };
 }
 
 type Ctx = EventContext<Env, string, unknown>;
@@ -51,8 +60,9 @@ export const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | 
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : null;
 
 // ---------------------------------------------------------------------------
-// Sessions: the cookie is "<userId>.<hmac(userId)>", the same format the old
-// server-rendered app used, so signed-in users stay signed in across the move.
+// Sessions live in the database, as in jackknife-app: login hands out a random
+// token, only its hash is stored, and the cookie is just that token. There is
+// no signing secret, so logging in works on every deployment, preview included.
 // ---------------------------------------------------------------------------
 
 const enc = new TextEncoder();
@@ -60,38 +70,17 @@ const enc = new TextEncoder();
 const toHex = (buf: ArrayBuffer) =>
   Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 
+export const sha256Hex = async (input: string) => toHex(await crypto.subtle.digest("SHA-256", enc.encode(input)));
+
 /** Hash an access code for storage / comparison. Never store the raw code. */
-export async function hashCode(code: string): Promise<string> {
-  return toHex(await crypto.subtle.digest("SHA-256", enc.encode(`budget-app:${code}`)));
-}
+export const hashCode = (code: string) => sha256Hex(`budget-app:${code}`);
 
-export const signingSecret = (env: Env) => String(env.SESSION_SECRET || env.PASSWORD || "");
+const newSessionToken = () => toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
 
-async function sign(value: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(value)));
-}
+const cookieValue = (token: string, maxAge: number) =>
+  `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-export async function sessionCookie(userId: number, env: Env): Promise<string> {
-  const token = `${userId}.${await sign(String(userId), signingSecret(env))}`;
-  return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}`;
-}
-
-export const clearedSessionCookie = () =>
-  `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+export const clearedSessionCookie = () => cookieValue("", 0);
 
 function readCookie(req: Request, name: string): string | null {
   const header = req.headers.get("cookie");
@@ -103,17 +92,41 @@ function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
+/** Starts a session for the user and returns the Set-Cookie header value. */
+export async function createSession(env: Env, userId: number): Promise<string> {
+  const token = newSessionToken();
+  const now = Date.now();
+  await env.DB.batch([
+    // Tidy this user's expired sessions while we are here.
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(userId, now),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256Hex(token), userId, now, now + SESSION_TTL_SECONDS * 1000),
+  ]);
+  return cookieValue(token, SESSION_TTL_SECONDS);
+}
+
+/** Ends the session the request came with, if any. */
+export async function endSession(req: Request, env: Env) {
+  const token = readCookie(req, SESSION_COOKIE);
+  if (token) {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
+  }
+}
+
 /** The signed-in user's id, or null. */
 export async function getUserId(req: Request, env: Env): Promise<number | null> {
   const token = readCookie(req, SESSION_COOKIE);
-  const secret = signingSecret(env);
-  if (!token || !secret) return null;
-  const dot = token.lastIndexOf(".");
-  if (dot <= 0) return null;
-  const idPart = token.slice(0, dot);
-  if (!timingSafeEqual(token.slice(dot + 1), await sign(idPart, secret))) return null;
-  const id = Number(idPart);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await env.DB.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?")
+    .bind(tokenHash)
+    .first<{ user_id: number; expires_at: number }>();
+  if (!row) return null;
+  if (row.expires_at < Date.now()) {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+    return null;
+  }
+  return row.user_id;
 }
 
 export function normalizeEmail(email: unknown): string | null {

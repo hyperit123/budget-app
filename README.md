@@ -40,19 +40,22 @@ one-time preference migration:
 npm run db:migrate:remote-preferences
 ```
 
-## 3. Secrets
+## 3. Sessions and the invite code
 
-The API needs two secrets. For local dev, put them in `.dev.vars` (git-ignored):
+Logins are stored in the database (a `sessions` table, only a hash of the cookie token is kept),
+so signing in needs **no secret** and works the same on Production and Preview deployments.
 
+An existing database needs the table once: `npm run db:migrate:remote-sessions` (and
+`db:migrate:local-sessions` for local dev). Everyone is signed out once when it ships.
+
+The only optional secret is `SIGNUP_CODE`, the invite code for new accounts. If it is not set,
+the built-in default in `functions/api/_lib.ts` is used. To set your own (Pages keeps Production
+and Preview secrets separately, so do both):
+
+```bash
+npx wrangler pages secret put SIGNUP_CODE --project-name=budget-app
+npx wrangler pages secret put SIGNUP_CODE --project-name=budget-app --env preview
 ```
-SESSION_SECRET=any-long-random-string
-SIGNUP_CODE=the-invite-code-for-new-accounts
-```
-
-In production set them on the Pages project (Settings -> Variables and Secrets, or
-`npx wrangler pages secret put SESSION_SECRET --project-name=budget-app`). Reuse the
-existing `SESSION_SECRET` (or `PASSWORD`) value and everyone stays signed in across the move.
-Do not also list them under `[vars]` in `wrangler.toml`.
 
 ## 4. Local dev
 
@@ -70,7 +73,7 @@ npm run deploy    # next build && wrangler pages deploy out --project-name=budge
 ```
 
 First time only: create the Pages project (`npx wrangler pages project create budget-app`),
-set the two secrets above, and point the `budget-app.will-roy.com` custom domain at the Pages
+run the sessions migration, optionally set `SIGNUP_CODE`, and point the `budget-app.will-roy.com` custom domain at the Pages
 project (remove it from the old Worker first). `wrangler.toml` supplies the D1 binding.
 
 ## How it is put together
@@ -102,7 +105,7 @@ transaction log.
 ## Notes
 
 - Accounts sign in with an email and an access code; new accounts need the invite code
-  (`SIGNUP_CODE`). Sessions are a signed HttpOnly cookie for 30 days.
+  (`SIGNUP_CODE`). Sessions are a random HttpOnly cookie token, kept in the database for 30 days.
 - Recurring items auto-post as real transactions the next time you load the
   dashboard on/after their due date (handled in `processDueRecurring` in
   `functions/api/_recurring.ts`), and catch up automatically if you don't open the app

@@ -1,15 +1,12 @@
-import { Env, fail, json, hashCode, normalizeEmail, readBody, sessionCookie, signingSecret } from "./_lib";
+import { Env, createSession, fail, json, hashCode, normalizeEmail, readBody, resolveSignupCode } from "./_lib";
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  if (!signingSecret(env)) return fail(500, "Server is missing SESSION_SECRET");
-
   const body = await readBody(request);
   const email = normalizeEmail(body.email);
   const code = typeof body.access_code === "string" ? body.access_code : "";
   const invite = typeof body.signup_code === "string" ? body.signup_code : "";
 
-  const required = String(env.SIGNUP_CODE || "");
-  if (!required || invite !== required) return fail(403, "Wrong invite code");
+  if (invite !== resolveSignupCode(env).code) return fail(403, "Wrong invite code");
   if (!email) return fail(400, "Enter a valid email");
   if (code.length < 6) return fail(400, "Access code must be at least 6 characters");
 
@@ -31,6 +28,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   ]);
 
   return json({ user: { id: userId, email } }, 200, {
-    "set-cookie": await sessionCookie(userId, env),
+    "set-cookie": await createSession(env, userId),
   });
 };
