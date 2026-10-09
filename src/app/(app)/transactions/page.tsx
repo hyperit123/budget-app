@@ -1,28 +1,116 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { del, post } from "@/lib/api";
 import { kr, todayLocal } from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Category, SavingsOption, Transaction, TransactionsData } from "@/lib/types";
-import { Chip, Empty, Field, Form, Loaded, Panel, SubmitButton, TextButton } from "@/components/ui";
+import { Chip, Empty, Field, Form, Loaded, Panel, Skeleton, SubmitButton, TextButton } from "@/components/ui";
 
 const KEY = "/api/transactions";
 
 export default function TransactionsPage() {
-  const state = useApi<TransactionsData>(KEY);
+  const [kind, setKind] = useState("");
+  const [category, setCategory] = useState("");
+
+  const query = new URLSearchParams();
+  if (kind) query.set("kind", kind);
+  if (category) query.set("category", category);
+  const listKey = query.size > 0 ? `${KEY}?${query}` : KEY;
+
+  // The forms and filter options come from the unfiltered load, so changing a
+  // filter only refreshes the list below them.
+  const base = useApi<TransactionsData>(KEY);
+  const list = useApi<TransactionsData>(listKey);
 
   return (
-    <Loaded state={state}>
+    <Loaded state={base}>
       {(d) => (
         <div className="space-y-8">
           <TransactionForm categories={d.categories} />
           <SavingsMovementForm savings={d.savings} />
-          <TransactionList transactions={d.transactions} />
+
+          <section className="space-y-3">
+            <Filters
+              categories={d.categories}
+              kind={kind}
+              category={category}
+              onKind={setKind}
+              onCategory={setCategory}
+            />
+            {list.data ? (
+              <TransactionList
+                transactions={list.data.transactions}
+                listKey={listKey}
+                filtered={listKey !== KEY}
+              />
+            ) : (
+              <Skeleton className="h-32 animate-pulse" />
+            )}
+          </section>
         </div>
       )}
     </Loaded>
+  );
+}
+
+const KIND_FILTERS = [
+  ["expense", "expenses"],
+  ["payment", "payments"],
+  ["income", "income"],
+  ["savings", "savings"],
+] as const;
+
+function Filters({
+  categories,
+  kind,
+  category,
+  onKind,
+  onCategory,
+}: {
+  categories: Category[];
+  kind: string;
+  category: string;
+  onKind: (v: string) => void;
+  onCategory: (v: string) => void;
+}) {
+  const active = kind !== "" || category !== "";
+
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <Field label="show type" className="w-full sm:w-44">
+        <select className="input" value={kind} onChange={(e) => onKind(e.target.value)}>
+          <option value="">all types</option>
+          {KIND_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="show category" className="w-full sm:w-52">
+        <select className="input" value={category} onChange={(e) => onCategory(e.target.value)}>
+          <option value="">all categories</option>
+          <option value="none">no category</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {active && (
+        <TextButton
+          onClick={() => {
+            onKind("");
+            onCategory("");
+          }}
+        >
+          clear filters
+        </TextButton>
+      )}
+    </div>
   );
 }
 
@@ -119,12 +207,22 @@ const kindColor = (t: Transaction) =>
   kindOf(t) === "income" ? "text-green-400" : kindOf(t) === "payment" ? "text-sky-400" : "text-accent";
 const savingsNote = (t: Transaction) => `${t.type === "income" ? "withdrawal from" : "deposit to"} savings`;
 
-function TransactionList({ transactions }: { transactions: Transaction[] }) {
+function TransactionList({
+  transactions,
+  listKey,
+  filtered,
+}: {
+  transactions: Transaction[];
+  listKey: string;
+  filtered: boolean;
+}) {
   // Only one of the two layouts is ever in the DOM.
   const wide = useMediaQuery("(min-width: 640px)");
 
   async function remove(id: number) {
-    setData<TransactionsData>(KEY, (d) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== id) }));
+    const without = (d: TransactionsData) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== id) });
+    setData<TransactionsData>(KEY, without);
+    if (listKey !== KEY) setData<TransactionsData>(listKey, without);
     try {
       await del(`${KEY}/${id}`);
     } finally {
@@ -132,7 +230,9 @@ function TransactionList({ transactions }: { transactions: Transaction[] }) {
     }
   }
 
-  if (transactions.length === 0) return <Empty>no transactions yet</Empty>;
+  if (transactions.length === 0) {
+    return <Empty>{filtered ? "no transactions match these filters" : "no transactions yet"}</Empty>;
+  }
 
   if (!wide) {
     return (

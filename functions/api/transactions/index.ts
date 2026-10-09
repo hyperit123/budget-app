@@ -2,16 +2,40 @@ import {
   authed, categoriesFor, fail, isoDate, json, num, oneOf, readBody, resolveCategoryId, savingsNamesFor, text,
 } from "../_lib";
 
-export const onRequestGet = authed(async ({ env }, userId) => {
+const KINDS = ["expense", "payment", "income", "savings"] as const;
+
+/**
+ * The newest 100 transactions, optionally narrowed with
+ *   ?kind=expense|payment|income|savings   and/or   ?category=<id>|none
+ * plus the categories and savings accounts the forms and filters need.
+ */
+export const onRequestGet = authed(async ({ request, env }, userId) => {
+  const params = new URL(request.url).searchParams;
+  const kind = oneOf(params.get("kind"), KINDS);
+  const category = params.get("category");
+
+  const where = ["t.user_id = ?"];
+  const binds: (string | number)[] = [userId];
+  if (kind) {
+    where.push("t.transaction_kind = ?");
+    binds.push(kind);
+  }
+  if (category === "none") {
+    where.push("t.category_id IS NULL");
+  } else if (category && Number.isInteger(Number(category))) {
+    where.push("t.category_id = ?");
+    binds.push(Number(category));
+  }
+
   const [transactions, categories, savings] = await Promise.all([
     env.DB.prepare(
       `SELECT t.id, t.amount, t.description, t.type, t.transaction_kind, t.date, t.savings_account_id,
               c.name AS category_name, c.color AS category_color
          FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-        WHERE t.user_id = ?
+        WHERE ${where.join(" AND ")}
         ORDER BY t.date DESC, t.id DESC LIMIT 100`,
     )
-      .bind(userId)
+      .bind(...binds)
       .all(),
     categoriesFor(env, userId),
     savingsNamesFor(env, userId),
