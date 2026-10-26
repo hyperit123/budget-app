@@ -1,4 +1,24 @@
-export const kr = (n: number) => `${n.toFixed(2)} kr`;
+const currencyFormatter = new Intl.NumberFormat("nb-NO", {
+  style: "currency",
+  currency: "NOK",
+  maximumFractionDigits: 0,
+});
+
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+
+export function formatCurrency(amount: number) {
+  return currencyFormatter.format(amount);
+}
+
+// Dates are stored as "YYYY-MM-DD". Building the Date from its parts keeps it in
+// local time, so the day shown is the same as the day in the data.
+export function formatDate(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return dateFormatter.format(new Date(year, month - 1, day));
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

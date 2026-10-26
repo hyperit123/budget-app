@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { del, post } from "@/lib/api";
-import { kr } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { SavingsAccount, SavingsType } from "@/lib/types";
 import FlagToggle from "@/components/FlagToggle";
@@ -71,7 +71,7 @@ function Summary({ label, value }: { label: string; value: number }) {
   return (
     <div className="bg-panel border border-border rounded-lg p-3 sm:p-4">
       <div className="text-xs text-muted mb-1">{label}</div>
-      <div className="text-xl sm:text-2xl text-green-400">{kr(value)}</div>
+      <div className="text-xl sm:text-2xl text-green-400">{formatCurrency(value)}</div>
     </div>
   );
 }
@@ -158,12 +158,12 @@ const AccountCard = memo(function AccountCard({
             </span>
           </div>
           <div className="text-xs text-muted mt-1">
-            {kr(a.monthly_contribution)}/month · {a.interest_rate.toFixed(2)}% annual interest
+            {formatCurrency(a.monthly_contribution)}/month · {a.interest_rate.toFixed(2)}% annual interest
           </div>
         </div>
         <div className="text-left sm:text-right">
-          <div className="text-xl text-green-400">{kr(a.balance)}</div>
-          {a.target > 0 && <div className="text-xs text-muted">target {kr(a.target)}</div>}
+          <div className="text-xl text-green-400">{formatCurrency(a.balance)}</div>
+          {a.target > 0 && <div className="text-xs text-muted">target {formatCurrency(a.target)}</div>}
         </div>
       </div>
 
@@ -186,7 +186,7 @@ const AccountCard = memo(function AccountCard({
 
       <div className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="text-muted">
-          12-month forecast: <span className="text-green-400">{kr(project(a, 12))}</span>
+          12-month forecast: <span className="text-green-400">{formatCurrency(project(a, 12))}</span>
         </div>
         <TextButton tone="danger" onClick={() => onDelete(a.id)}>
           delete account
@@ -222,9 +222,9 @@ function Affordability({ account: a }: { account: SavingsAccount }) {
                       : "border-border bg-bg"
                 }`}
               >
-                <div className="text-[10px] text-muted">{mark.toLocaleString()} kr</div>
+                <div className="text-[10px] text-muted">{formatCurrency(mark)}</div>
                 <div className={reached ? "text-green-400" : isNext ? "text-accent" : "text-muted"}>
-                  {reached ? "reached" : `${(mark - a.balance).toFixed(2)} kr to go`}
+                  {reached ? "reached" : `${formatCurrency(mark - a.balance)} to go`}
                 </div>
               </div>
             );

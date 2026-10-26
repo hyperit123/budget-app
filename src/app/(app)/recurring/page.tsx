@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { del, patch, post } from "@/lib/api";
-import { todayLocal } from "@/lib/format";
+import { formatCurrency, formatDate, todayLocal } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Category, RecurringData, RecurringItem, SavingsOption } from "@/lib/types";
 import { Empty, Field, Form, Loaded, Panel, SubmitButton, TextButton } from "@/components/ui";
@@ -189,13 +189,13 @@ const RecurringRow = memo(function RecurringRow({
           </span>
         )}
         <span className="text-muted text-xs">
-          {r.frequency} · next {r.next_due}
+          {r.frequency} · next {formatDate(r.next_due)}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 sm:justify-end">
         <span className={r.type === "income" ? "text-green-400" : "text-accent"}>
           {r.type === "income" ? "+" : "-"}
-          {r.amount.toFixed(2)}
+          {formatCurrency(r.amount)}
         </span>
         <TextButton onClick={() => onToggle(r.id, !r.active)}>{r.active ? "pause" : "resume"}</TextButton>
         <TextButton tone="danger" onClick={() => onDelete(r.id)}>
