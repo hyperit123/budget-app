@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { useElementWidth } from "@/lib/hooks";
-import { kr, monthLabel } from "@/lib/format";
+import { formatCurrency, monthLabel } from "@/lib/format";
 
 // Hand-rolled SVG charts: no charting library to download, and every colour is
 // ours, so nothing ever falls back to a library's black default text.
@@ -71,7 +71,7 @@ export const DonutChart = memo(function DonutChart({ data }: { data: Slice[] }) 
               strokeDashoffset={-a.offset}
               opacity={active === null || active === i ? 1 : 0.45}
               tabIndex={0}
-              aria-label={`${a.name} ${kr(a.value)}`}
+              aria-label={`${a.name} ${formatCurrency(a.value)}`}
               className="cursor-pointer outline-none transition-[stroke-width,opacity]"
               onPointerEnter={mouse(() => setActive(i))}
               onClick={() => setActive(i)}
@@ -84,7 +84,7 @@ export const DonutChart = memo(function DonutChart({ data }: { data: Slice[] }) 
           {shown ? shown.name : "total"}
         </text>
         <text x="100" y={shown ? 110 : 114} textAnchor="middle" fontSize="15" fill={TEXT} pointerEvents="none">
-          {(shown ? shown.value : total).toFixed(2)} kr
+          {formatCurrency(shown ? shown.value : total)}
         </text>
         {shown && (
           <text x="100" y="126" textAnchor="middle" fontSize="11" fill={MUTED} pointerEvents="none">
@@ -161,8 +161,8 @@ export const MonthlyChart = memo(function MonthlyChart({ data }: { data: MonthPo
         {shown ? (
           <>
             <span className="text-gray-100">{monthLabel(shown.month)}</span>
-            <span style={{ color: INCOME }}>income {kr(shown.income)}</span>
-            <span style={{ color: EXPENSE }}>expense {kr(shown.expense)}</span>
+            <span style={{ color: INCOME }}>income {formatCurrency(shown.income)}</span>
+            <span style={{ color: EXPENSE }}>expense {formatCurrency(shown.expense)}</span>
           </>
         ) : (
           <>

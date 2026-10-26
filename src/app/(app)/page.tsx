@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { put } from "@/lib/api";
-import { dailyAllowance, kr, monthStart } from "@/lib/format";
+import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Dashboard } from "@/lib/types";
 import { DonutChart, MonthlyChart } from "@/components/charts";
@@ -24,17 +24,17 @@ export default function DashboardPage() {
         return (
           <div className="space-y-8">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-              <StatCard label="income (mtd)" value={kr(d.income)} color="text-green-400" />
-              <StatCard label="expense (mtd)" value={kr(d.expense)} color="text-accent" />
-              <StatCard label="net available" value={kr(net)} color={tone(net)} />
+              <StatCard label="income (mtd)" value={formatCurrency(d.income)} color="text-green-400" />
+              <StatCard label="expense (mtd)" value={formatCurrency(d.expense)} color="text-accent" />
+              <StatCard label="net available" value={formatCurrency(net)} color={tone(net)} />
             </div>
 
             <Panel>
               <div className="text-xs text-muted mb-1">daily available from net income</div>
-              <div className={`text-2xl ${tone(allowance.amount)}`}>{allowance.amount.toFixed(2)} kr/day</div>
+              <div className={`text-2xl ${tone(allowance.amount)}`}>{formatCurrency(allowance.amount)}/day</div>
               <div className="text-xs text-muted mt-1">
                 {allowance.days} days until {allowance.dateLabel}
-                {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`} · based on {kr(net)} net
+                {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`} · based on {formatCurrency(net)} net
                 available
               </div>
               <div className="text-[10px] text-muted mt-2">

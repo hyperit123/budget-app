@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { del, post } from "@/lib/api";
-import { kr, todayLocal } from "@/lib/format";
+import { formatCurrency, formatDate, todayLocal } from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Category, SavingsOption, Transaction, TransactionsData } from "@/lib/types";
@@ -204,7 +204,7 @@ function SavingsMovementForm({ savings }: { savings: SavingsOption[] }) {
             <option value="">choose account</option>
             {savings.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({kr(a.balance)})
+                {a.name} ({formatCurrency(a.balance)})
               </option>
             ))}
           </select>
@@ -309,12 +309,12 @@ const TransactionCard = memo(function TransactionCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate">{t.description || "—"}</div>
-          <div className="text-[10px] text-muted mt-0.5">{t.date}</div>
+          <div className="text-[10px] text-muted mt-0.5">{formatDate(t.date)}</div>
           {t.savings_account_id && <div className="text-[10px] text-green-400">{savingsNote(t)}</div>}
         </div>
         <div className={`shrink-0 text-right ${t.type === "income" ? "text-green-400" : "text-accent"}`}>
           {t.type === "income" ? "+" : "-"}
-          {t.amount.toFixed(2)}
+          {formatCurrency(t.amount)}
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 mt-2">
@@ -339,7 +339,7 @@ const TransactionRow = memo(function TransactionRow({
 }) {
   return (
     <tr className="border-b border-border/50 last:border-0">
-      <td className="p-3 text-muted">{t.date}</td>
+      <td className="p-3 text-muted">{formatDate(t.date)}</td>
       <td className="p-3">
         {t.description || "—"}
         {t.savings_account_id && <div className="text-[10px] text-green-400">{savingsNote(t)}</div>}
@@ -352,7 +352,7 @@ const TransactionRow = memo(function TransactionRow({
       </td>
       <td className={`p-3 text-right ${t.type === "income" ? "text-green-400" : "text-accent"}`}>
         {t.type === "income" ? "+" : "-"}
-        {t.amount.toFixed(2)}
+        {formatCurrency(t.amount)}
       </td>
       <td className="p-3 text-right">
         <TextButton tone="danger" onClick={() => onDelete(t.id)}>
