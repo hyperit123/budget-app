@@ -65,7 +65,10 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
   return ok();
 });
 
-/** Undo an early payment. Body: { post_id }. Takes the transaction back out and restores the due date. */
+/**
+ * Undo a payment. Body: { post_id }. Takes the transaction back out and, for an early payment, restores the
+ * due date. An automatic post has no earlier date to go back to, so that occurrence is just skipped.
+ */
 export const onRequestDelete = authed(async ({ request, env }, userId) => {
   const { DB } = env;
   const postId = Math.round(num((await readBody(request)).post_id));
@@ -73,7 +76,7 @@ export const onRequestDelete = authed(async ({ request, env }, userId) => {
   const post = await DB.prepare(
     `SELECT p.id, p.recurring_id, p.transaction_id, p.prev_next_due, t.amount, t.type, t.savings_account_id
        FROM recurring_posts p JOIN transactions t ON t.id = p.transaction_id
-      WHERE p.id = ? AND p.user_id = ? AND p.kind = 'early'`,
+      WHERE p.id = ? AND p.user_id = ?`,
   )
     .bind(postId, userId)
     .first<{

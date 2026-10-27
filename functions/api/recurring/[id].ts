@@ -1,5 +1,5 @@
 import { authed, fail, idParam, num, ok, readBody, text } from "../_lib";
-import { dueDayOf, moveDueDay, moveToPayday, paydayFor } from "../_recurring";
+import { dueDayOf, moveDueDay, moveToPayday, nextOccurrence, paydayFor } from "../_recurring";
 
 export const onRequestDelete = authed(async (ctx, userId) => {
   const id = idParam(ctx);
@@ -26,8 +26,24 @@ export const onRequestPatch = authed(async (ctx, userId) => {
     return ok();
   }
 
-  await ctx.env.DB.prepare("UPDATE recurring SET active = ? WHERE id = ? AND user_id = ?")
-    .bind(body.active ? 1 : 0, id, userId)
+  if (!body.active) {
+    await ctx.env.DB.prepare("UPDATE recurring SET active = 0 WHERE id = ? AND user_id = ?").bind(id, userId).run();
+    return ok();
+  }
+
+  // Occurrences that fell due while it was paused stay skipped, rather than all posting at once.
+  const item = await ctx.env.DB.prepare(
+    "SELECT frequency, next_due, due_on_payday FROM recurring WHERE id = ? AND user_id = ?",
+  )
+    .bind(id, userId)
+    .first<{ frequency: string; next_due: string; due_on_payday: number }>();
+  if (!item) return fail(404, "Item not found");
+  const today = new Date().toISOString().slice(0, 10);
+  const payday = await paydayFor(ctx.env, userId);
+  let nextDue = item.next_due;
+  while (nextDue <= today) nextDue = nextOccurrence(item, nextDue, payday);
+  await ctx.env.DB.prepare("UPDATE recurring SET active = 1, next_due = ? WHERE id = ? AND user_id = ?")
+    .bind(nextDue, id, userId)
     .run();
   return ok();
 });

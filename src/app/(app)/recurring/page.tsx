@@ -56,7 +56,7 @@ export default function RecurringPage() {
 // One row of the lists below, whichever list it belongs to
 // ---------------------------------------------------------------------------
 
-type Status = "due" | "paid" | "logged";
+type Status = "due" | "paid" | "logged" | "paused";
 
 interface NowRow {
   key: string;
@@ -100,8 +100,9 @@ function RecurringView({ data: d }: { data: RecurringData }) {
   const now: NowRow[] = [];
   const later: RecurringItem[] = [];
   for (const r of d.items) {
-    if (r.active && r.next_due < end) now.push({ key: `due-${r.id}`, item: r, occurrence: r.next_due, status: "due" });
-    else later.push(r);
+    if (r.next_due < end) {
+      now.push({ key: `due-${r.id}`, item: r, occurrence: r.next_due, status: r.active ? "due" : "paused" });
+    } else later.push(r);
   }
   for (const p of d.posts) {
     const item = byId.get(p.recurring_id);
@@ -115,6 +116,7 @@ function RecurringView({ data: d }: { data: RecurringData }) {
   let settled = 0;
   let elsewhere = 0;
   for (const row of now) {
+    if (row.status === "paused") continue;
     const amount = row.post?.amount ?? row.item.amount;
     if ((row.post?.type ?? row.item.type) === "income") continue;
     committed += amount;
@@ -154,7 +156,15 @@ function RecurringView({ data: d }: { data: RecurringData }) {
     }
   }
 
-  const listProps = { period, payday: d.payday, wide, pendingOf, onPay: setPaying, onEdit: (r: RecurringItem) => setEditing(r.id) };
+  const listProps = {
+    period,
+    payday: d.payday,
+    wide,
+    pendingOf,
+    onPay: setPaying,
+    onEdit: (r: RecurringItem) => setEditing(r.id),
+    onToggle: toggle,
+  };
 
   return (
     <>
@@ -480,6 +490,7 @@ interface ListProps {
   pendingOf: (id: number) => RecurringChange | undefined;
   onPay: (row: NowRow) => void;
   onEdit: (item: RecurringItem) => void;
+  onToggle: (id: number, active: boolean) => void;
   onUndo: (postId: number) => void;
 }
 
@@ -500,8 +511,13 @@ function PendingTag({ change }: { change: RecurringChange }) {
   );
 }
 
-/** Pay / Paid + Undo / Logged, then edit. */
-function RowStatus({ row, period, payday, pending, onPay, onEdit, onUndo }: ListProps & { row: NowRow; pending?: RecurringChange }) {
+/** Takes a logged transaction back out. It is not re-posted: the occurrence is simply skipped. */
+function undoLogged(post: RecurringPost, onUndo: (postId: number) => void) {
+  if (window.confirm("Remove this logged transaction? It won't be logged again for this due date.")) onUndo(post.id);
+}
+
+/** Pay / Paid + Undo / Logged + Undo / Paused + Resume, then pause and edit. */
+function RowStatus({ row, period, payday, onPay, onEdit, onToggle, onUndo }: ListProps & { row: NowRow; pending?: RecurringChange }) {
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
       {row.status === "due" && (
@@ -521,7 +537,20 @@ function RowStatus({ row, period, payday, pending, onPay, onEdit, onUndo }: List
           </button>
         </>
       )}
-      {row.status === "logged" && <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>}
+      {row.status === "logged" && row.post && (
+        <>
+          <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>
+          <button type="button" className="btn btn-ghost !text-xs !text-n-500" onClick={() => undoLogged(row.post!, onUndo)}>
+            Undo
+          </button>
+        </>
+      )}
+      {row.status === "paused" && <span className="tag tag-neutral">paused</span>}
+      {(row.status === "due" || row.status === "paused") && (
+        <TextButton icon={row.status === "paused" ? "play" : "pause"} onClick={() => onToggle(row.item.id, row.status === "paused")}>
+          {row.status === "paused" ? "Resume" : "Pause"}
+        </TextButton>
+      )}
       <TextButton icon="pencil-simple" label="Edit" onClick={() => onEdit(row.item)} />
     </span>
   );
@@ -533,7 +562,7 @@ const NowTableRow = memo(function NowTableRow(props: ListProps & { row: NowRow }
   const pending = row.status === "due" ? pendingOf(r.id) : undefined;
   const shown = row.post ?? r;
   return (
-    <tr>
+    <tr className={row.status === "paused" ? "opacity-50" : ""}>
       <td>
         <span className="flex flex-wrap items-center gap-2.5">
           {shown.description || "—"}
@@ -561,7 +590,7 @@ const NowCard = memo(function NowCard(props: ListProps & { row: NowRow }) {
   const pending = row.status === "due" ? pendingOf(r.id) : undefined;
   const shown = row.post ?? r;
   return (
-    <div className="rule-bottom py-2">
+    <div className={`rule-bottom py-2 ${row.status === "paused" ? "opacity-50" : ""}`}>
       <div className="flex min-h-12 items-center gap-3">
         <button type="button" onClick={() => onEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
           <Dot color={dotColor(r)} className="!h-2 !w-2" />
@@ -593,7 +622,20 @@ const NowCard = memo(function NowCard(props: ListProps & { row: NowRow }) {
             </button>
           </>
         )}
-        {row.status === "logged" && <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>}
+        {row.status === "logged" && row.post && (
+          <>
+            <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>
+            <button type="button" className="btn btn-ghost !text-xs !text-n-500" onClick={() => undoLogged(row.post!, props.onUndo)}>
+              Undo
+            </button>
+          </>
+        )}
+        {row.status === "paused" && <span className="tag tag-neutral">paused</span>}
+        {(row.status === "due" || row.status === "paused") && (
+          <TextButton icon={row.status === "paused" ? "play" : "pause"} onClick={() => props.onToggle(r.id, row.status === "paused")}>
+            {row.status === "paused" ? "Resume" : "Pause"}
+          </TextButton>
+        )}
       </div>
     </div>
   );
