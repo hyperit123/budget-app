@@ -8,6 +8,8 @@ import type { Dashboard } from "@/lib/types";
 import { CategoryBars, MonthlyBars } from "@/components/charts";
 import { Form, Loaded, SectionHead, StatCard, SubmitButton } from "@/components/ui";
 
+const signed = (n: number) => (n < 0 ? `−${formatCurrency(-n)}` : `+${formatCurrency(n)}`);
+
 export default function DashboardPage() {
   // Read once: the key must stay the same for the life of the page.
   const [month] = useState(monthStart);
@@ -17,7 +19,9 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth + d.fromSavings;
+        // Money not sitting in a savings account: this month's income less spending and savings moves.
+        const looseCash = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
+        const net = looseCash + d.fromSavings + d.netWorth;
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
@@ -97,15 +101,10 @@ export default function DashboardPage() {
                 icon="wallet"
                 label="Net available"
                 value={formatCurrency(net)}
-                meta={
-                  d.fromSavings > 0
-                    ? `incl. ${formatCurrency(d.fromSavings)} from savings${
-                        d.savingsDeposits > 0 ? ` · after ${formatCurrency(d.savingsDeposits)} moved in` : ""
-                      }`
-                    : d.savingsDeposits > 0
-                      ? `after ${formatCurrency(d.savingsDeposits)} moved to savings`
-                      : "income minus spending and savings"
-                }
+                breakdown={[
+                  { label: "From savings accounts", value: formatCurrency(d.fromSavings + d.netWorth) },
+                  { label: "Not in savings (loose cash)", value: signed(looseCash) },
+                ]}
                 accent
               />
             </div>
