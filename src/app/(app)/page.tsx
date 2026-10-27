@@ -8,6 +8,8 @@ import type { Dashboard } from "@/lib/types";
 import { CategoryBars, MonthlyBars } from "@/components/charts";
 import { Form, Loaded, SectionHead, StatCard, SubmitButton } from "@/components/ui";
 
+const signed = (n: number) => (n < 0 ? `−${formatCurrency(-n)}` : `+${formatCurrency(n)}`);
+
 export default function DashboardPage() {
   // Read once: the key must stay the same for the life of the page.
   const [month] = useState(monthStart);
@@ -101,8 +103,14 @@ export default function DashboardPage() {
                 label="Net available"
                 value={formatCurrency(net)}
                 breakdown={[
-                  { label: "From income (after spending)", value: formatCurrency(fromIncome) },
-                  { label: "From savings", value: formatCurrency(fromSavingsTotal) },
+                  { label: "From income", value: signed(fromIncome) },
+                  { label: "Income this month", value: signed(d.income), sub: true },
+                  { label: "Spent this month", value: signed(-d.expense), sub: true },
+                  { label: "From savings", value: signed(fromSavingsTotal) },
+                  { label: "Marked to add to net available", value: signed(d.fromSavings), sub: true },
+                  { label: "Balances counted toward net worth", value: signed(d.netWorth), sub: true },
+                  { label: "Withdrawn from savings", value: signed(d.savingsWithdrawals), sub: true },
+                  { label: "Moved into savings", value: signed(-d.savingsDeposits), sub: true },
                 ]}
                 accent
               />

@@ -308,10 +308,20 @@ textarea.input { min-height: 90px; resize: vertical; }
 /* The soft accent glow behind every page. */
 .ground {
   min-height: 100vh;
-  background: radial-gradient(120% 60% at 0% 0%, var(--color-accent-900) 0%, var(--color-bg) 55%) var(--color-bg);
+  background: var(--color-bg);
+  isolation: isolate;
 }
-.ground-auth {
-  background: radial-gradient(70% 70% at 30% 20%, var(--color-accent-900) 0%, var(--color-bg) 60%) var(--color-bg);
+/* Pinned to the screen, not the page, so it can't shift while content loads in. */
+.ground::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(120% 60% at 0% 0%, var(--color-accent-900) 0%, var(--color-bg) 55%);
+}
+.ground-auth::before {
+  background: radial-gradient(70% 70% at 30% 20%, var(--color-accent-900) 0%, var(--color-bg) 60%);
 }
 
 /* A rule that fades out at both ends, as a background strip. */

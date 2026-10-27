@@ -61,7 +61,7 @@ export function StatCard({
   icon?: string;
   accent?: boolean;
   /** Rows that add up to the value, shown under it. */
-  breakdown?: { label: string; value: string }[];
+  breakdown?: { label: string; value: string; sub?: boolean }[];
 }) {
   return (
     <div className="card elev-sm min-w-0 px-4 py-3.5 sm:px-[18px] sm:py-4">
@@ -76,9 +76,9 @@ export function StatCard({
       {breakdown && (
         <dl className="m-0 mt-2.5 flex flex-col gap-1 border-t border-n-800 pt-2.5 text-xs">
           {breakdown.map((row) => (
-            <div key={row.label} className="flex justify-between gap-3">
-              <dt className="text-n-500">{row.label}</dt>
-              <dd className="m-0 tabular-nums text-n-300">{row.value}</dd>
+            <div key={row.label} className={`flex justify-between gap-3 ${row.sub ? "pl-3" : ""}`}>
+              <dt className={row.sub ? "text-n-600" : "text-n-400"}>{row.label}</dt>
+              <dd className={`m-0 tabular-nums ${row.sub ? "text-n-500" : "text-n-300"}`}>{row.value}</dd>
             </div>
           ))}
         </dl>
