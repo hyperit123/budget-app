@@ -17,7 +17,10 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth + d.fromSavings;
+        // Net available = what's left of this month's income + what savings contribute.
+        const fromIncome = d.income - d.expense;
+        const fromSavingsTotal = d.netWorth + d.fromSavings + d.savingsWithdrawals - d.savingsDeposits;
+        const net = fromIncome + fromSavingsTotal;
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
@@ -97,15 +100,10 @@ export default function DashboardPage() {
                 icon="wallet"
                 label="Net available"
                 value={formatCurrency(net)}
-                meta={
-                  d.fromSavings > 0
-                    ? `incl. ${formatCurrency(d.fromSavings)} from savings${
-                        d.savingsDeposits > 0 ? ` · after ${formatCurrency(d.savingsDeposits)} moved in` : ""
-                      }`
-                    : d.savingsDeposits > 0
-                      ? `after ${formatCurrency(d.savingsDeposits)} moved to savings`
-                      : "income minus spending and savings"
-                }
+                breakdown={[
+                  { label: "From income (after spending)", value: formatCurrency(fromIncome) },
+                  { label: "From savings", value: formatCurrency(fromSavingsTotal) },
+                ]}
                 accent
               />
             </div>
