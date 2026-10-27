@@ -102,11 +102,8 @@ export default function DashboardPage() {
                 label="Net available"
                 value={formatCurrency(net)}
                 breakdown={[
-                  { label: "From savings accounts", value: formatCurrency(d.fromSavings) },
+                  { label: "From savings accounts", value: formatCurrency(d.fromSavings + d.netWorth) },
                   { label: "Not in savings (loose cash)", value: signed(looseCash) },
-                  ...(d.netWorth !== 0
-                    ? [{ label: "Other savings (net worth toggle)", value: signed(d.netWorth) }]
-                    : []),
                 ]}
                 accent
               />
