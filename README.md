@@ -83,7 +83,9 @@ project (remove it from the old Worker first). `wrangler.toml` supplies the D1 b
 - `src/lib/store.ts` - a tiny stale-while-revalidate cache: tabs show the last data at once and
   refresh in the background; edits update the screen first and then confirm with the server.
 - `src/lib/auth.tsx` - one shared session store, remembered per tab so the shell renders instantly.
-- `src/components/charts.tsx` - the donut and bar charts are plain SVG (no charting library).
+- `src/app/globals.css` - the Nocturne design system (tokens + `.btn` `.card` `.seg` `.tag` `.table` ...), with
+  Inter via `next/font` and Phosphor icons from `@phosphor-icons/web`. Retune the look in its `:root` tokens.
+- `src/components/charts.tsx` - the category and monthly bars are plain divs (no charting library).
 - `functions/api/*` - one file per endpoint. Every handler is wrapped in `authed(...)` and filters
   its queries by the signed-in user's id.
 

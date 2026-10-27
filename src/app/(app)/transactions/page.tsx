@@ -2,11 +2,23 @@
 
 import { memo, useState } from "react";
 import { del, post } from "@/lib/api";
-import { formatCurrency, formatDate, todayLocal } from "@/lib/format";
+import { formatCurrency, formatDay, todayLocal } from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks";
 import { revalidate, setData, useApi } from "@/lib/store";
-import type { Category, SavingsOption, Transaction, TransactionsData } from "@/lib/types";
-import { Chip, Empty, Field, Form, Loaded, Panel, Skeleton, SubmitButton, TextButton } from "@/components/ui";
+import type { Category, SavingsOption, Transaction, TransactionKind, TransactionsData } from "@/lib/types";
+import {
+  Dot,
+  Empty,
+  Field,
+  Form,
+  Loaded,
+  Note,
+  PageHeader,
+  Seg,
+  Skeleton,
+  SubmitButton,
+  TextButton,
+} from "@/components/ui";
 
 const KEY = "/api/transactions";
 
@@ -41,15 +53,16 @@ export default function TransactionsPage() {
   return (
     <Loaded state={base}>
       {(d) => (
-        <div className="space-y-8">
-          <TransactionForm categories={d.categories} />
-          <SavingsMovementForm savings={d.savings} />
+        <div className="flex flex-col gap-6 sm:gap-7">
+          <PageHeader title="Transactions" />
+          <LogForm categories={d.categories} savings={d.savings} />
 
-          <section className="space-y-3">
+          <section className="flex flex-col gap-3">
             <Filters
               categories={d.categories}
               kind={kind}
               category={category}
+              count={shown?.transactions.length}
               onKind={changeFilter(setKind)}
               onCategory={changeFilter(setCategory)}
             />
@@ -60,20 +73,20 @@ export default function TransactionsPage() {
                   listKey={listKey}
                   filtered={kind !== "" || category !== ""}
                 />
-                {shown.hasMore && (
-                  <button
-                    onClick={() => setLimit((n) => n + PAGE_SIZE)}
-                    disabled={!list.data}
-                    className="mt-3 w-full rounded border border-border py-2 text-sm text-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
-                  >
-                    {list.data ? `load ${PAGE_SIZE} more` : "loading…"}
-                  </button>
-                )}
-                {shown.transactions.length > 0 && (
-                  <p className="mt-2 text-center text-[10px] text-muted">
-                    showing {shown.transactions.length}
-                    {shown.hasMore ? "" : " · that's all of them"}
-                  </p>
+                {(shown.hasMore || shown.transactions.length > 0) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    {shown.hasMore && (
+                      <button
+                        type="button"
+                        onClick={() => setLimit((n) => n + PAGE_SIZE)}
+                        disabled={!list.data}
+                        className="btn btn-secondary"
+                      >
+                        {list.data ? `Load ${PAGE_SIZE} more` : "Loading…"}
+                      </button>
+                    )}
+                    <Note>Deleting a savings movement reverses its balance change.</Note>
+                  </div>
                 )}
               </div>
             ) : (
@@ -86,157 +99,190 @@ export default function TransactionsPage() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Log form: one form for all four kinds
+// ---------------------------------------------------------------------------
+
+const LOG_KINDS = [
+  { value: "expense", label: "Expense", icon: "arrow-up-right" },
+  { value: "payment", label: "Payment", icon: "receipt" },
+  { value: "income", label: "Income", icon: "arrow-down-left" },
+  { value: "savings", label: "Savings", icon: "piggy-bank" },
+] as const;
+
+type LogKind = (typeof LOG_KINDS)[number]["value"];
+
+const HINTS: Record<LogKind, string> = {
+  expense: "Counts as spending on the dashboard.",
+  payment: "Bills and fixed costs: counted as spending, kept distinct in the log.",
+  income: "Adds to net available until pay day.",
+  savings: "Moves money to or from a savings account. Monthly? Set it up under Recurring.",
+};
+
+function LogForm({ categories, savings }: { categories: Category[]; savings: SavingsOption[] }) {
+  const [kind, setKind] = useState<LogKind>("expense");
+  const isSavings = kind === "savings";
+
+  return (
+    <Form
+      className="card elev-sm gap-3.5 p-4 sm:px-[18px]"
+      onSubmit={async (v) => {
+        await post(isSavings ? `${KEY}/savings` : KEY, v);
+        revalidate();
+      }}
+    >
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3.5">
+        <Seg label="Kind" options={LOG_KINDS} value={kind} onChange={setKind} className="flex sm:inline-flex" />
+        <span className="text-xs text-n-500">{HINTS[kind]}</span>
+      </div>
+
+      <div
+        className={`grid grid-cols-2 items-end gap-2.5 ${
+          isSavings
+            ? "lg:grid-cols-[120px_170px_130px_150px_minmax(0,1fr)_auto]"
+            : "lg:grid-cols-[130px_170px_150px_minmax(0,1fr)_auto]"
+        }`}
+      >
+        <Field label="Amount">
+          <input name="amount" type="number" step="0.01" min="0.01" required className="input" placeholder="0.00" />
+        </Field>
+
+        {isSavings ? (
+          <>
+            <Field label="Account">
+              <select name="savings_account_id" className="input" required>
+                <option value="">Choose account</option>
+                {savings.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({formatCurrency(a.balance)})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Movement">
+              <select name="direction" className="input" defaultValue="deposit">
+                <option value="deposit">Deposit</option>
+                <option value="withdraw">Withdrawal</option>
+              </select>
+            </Field>
+          </>
+        ) : (
+          <>
+            <input type="hidden" name="transaction_kind" value={kind} />
+            <Field label="Category">
+              <select name="category_id" className="input">
+                <option value="">—</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+
+        <Field label="Date">
+          <input name="date" type="date" className="input" defaultValue={todayLocal()} />
+        </Field>
+        <Field label="Description" className="col-span-2 lg:col-span-1">
+          <input name="description" type="text" className="input" placeholder="Optional" />
+        </Field>
+        <SubmitButton icon="plus" className="col-span-2 lg:col-span-1">
+          {isSavings ? "Log movement" : "Add"}
+        </SubmitButton>
+      </div>
+    </Form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Filters
+// ---------------------------------------------------------------------------
+
 const KIND_FILTERS = [
-  ["expense", "expenses"],
-  ["payment", "payments"],
-  ["income", "income"],
-  ["savings", "savings"],
+  { value: "", label: "All" },
+  { value: "expense", label: "Expenses" },
+  { value: "payment", label: "Payments" },
+  { value: "income", label: "Income" },
+  { value: "savings", label: "Savings" },
 ] as const;
 
 function Filters({
   categories,
   kind,
   category,
+  count,
   onKind,
   onCategory,
 }: {
   categories: Category[];
   kind: string;
   category: string;
+  count: number | undefined;
   onKind: (v: string) => void;
   onCategory: (v: string) => void;
 }) {
-  const active = kind !== "" || category !== "";
-
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <Field label="show type" className="w-full sm:w-44">
-        <select className="input" value={kind} onChange={(e) => onKind(e.target.value)}>
-          <option value="">all types</option>
-          {KIND_FILTERS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="show category" className="w-full sm:w-52">
-        <select className="input" value={category} onChange={(e) => onCategory(e.target.value)}>
-          <option value="">all categories</option>
-          <option value="none">no category</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {active && (
-        <TextButton
-          onClick={() => {
-            onKind("");
-            onCategory("");
-          }}
-        >
-          clear filters
-        </TextButton>
-      )}
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+      <Seg label="Show type" options={KIND_FILTERS} value={kind} onChange={onKind} className="flex sm:inline-flex" />
+      <select
+        aria-label="Show category"
+        className="input sm:!w-[180px] sm:!min-h-[33px]"
+        value={category}
+        onChange={(e) => onCategory(e.target.value)}
+      >
+        <option value="">All categories</option>
+        <option value="none">No category</option>
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      {count !== undefined && <span className="text-xs text-n-500 sm:ml-auto">Showing {count}</span>}
     </div>
   );
 }
 
-const GRID = "grid grid-cols-1 gap-3 items-end sm:grid-cols-2";
+// ---------------------------------------------------------------------------
+// The list, grouped by day
+// ---------------------------------------------------------------------------
 
-function TransactionForm({ categories }: { categories: Category[] }) {
-  return (
-    <Panel title="log a transaction">
-      <Form
-        className={`${GRID} lg:grid-cols-6 lg:gap-2`}
-        onSubmit={async (v) => {
-          await post(KEY, v);
-          revalidate();
-        }}
-      >
-        <Field label="amount">
-          <input name="amount" type="number" step="0.01" min="0.01" required className="input" placeholder="0.00" />
-        </Field>
-        <Field label="transaction type">
-          <select name="transaction_kind" className="input" defaultValue="expense">
-            <option value="expense">expense</option>
-            <option value="payment">payment</option>
-            <option value="income">income</option>
-          </select>
-        </Field>
-        <Field label="category">
-          <select name="category_id" className="input">
-            <option value="">—</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="date">
-          <input name="date" type="date" className="input" defaultValue={todayLocal()} />
-        </Field>
-        <Field label="description" className="sm:col-span-2 lg:col-span-2">
-          <input name="description" type="text" className="input" placeholder="optional" />
-        </Field>
-        <SubmitButton className="sm:col-span-2 lg:col-span-6 mt-1">add</SubmitButton>
-      </Form>
-    </Panel>
-  );
+const kindOf = (t: Transaction): TransactionKind =>
+  t.transaction_kind || (t.type === "income" ? "income" : "expense");
+
+const TAG: Record<TransactionKind, string> = {
+  income: "tag tag-accent",
+  expense: "tag tag-neutral",
+  payment: "tag tag-neutral",
+  savings: "tag tag-outline",
+};
+
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${formatCurrency(Math.abs(n))}`;
+const amountOf = (t: Transaction) => signed(t.type === "income" ? t.amount : -t.amount);
+const savingsNote = (t: Transaction) => `${t.type === "income" ? "Withdrawal from" : "Deposit to"} savings`;
+
+interface Group {
+  date: string;
+  total: number;
+  rows: Transaction[];
 }
 
-function SavingsMovementForm({ savings }: { savings: SavingsOption[] }) {
-  return (
-    <Panel title="log a savings movement">
-      <Form
-        className={`${GRID} lg:grid-cols-5 lg:gap-2`}
-        onSubmit={async (v) => {
-          await post(`${KEY}/savings`, v);
-          revalidate();
-        }}
-      >
-        <Field label="account">
-          <select name="savings_account_id" className="input" required>
-            <option value="">choose account</option>
-            {savings.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({formatCurrency(a.balance)})
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="movement">
-          <select name="direction" className="input" defaultValue="deposit">
-            <option value="deposit">deposit</option>
-            <option value="withdraw">withdrawal</option>
-          </select>
-        </Field>
-        <Field label="amount">
-          <input name="amount" type="number" step="0.01" min="0.01" required className="input" placeholder="0.00" />
-        </Field>
-        <Field label="date">
-          <input name="date" type="date" className="input" defaultValue={todayLocal()} />
-        </Field>
-        <Field label="description">
-          <input name="description" type="text" className="input" placeholder="optional" />
-        </Field>
-        <p className="text-[10px] text-muted sm:col-span-2 lg:col-span-5">
-          need this every month? set it up on the recurring tab as a savings transfer.
-        </p>
-        <SubmitButton className="sm:col-span-2 lg:col-span-5 mt-1">log savings movement</SubmitButton>
-      </Form>
-    </Panel>
-  );
+/** The list is newest first, so one day's transactions sit next to each other. */
+function groupByDay(transactions: Transaction[]) {
+  const groups: Group[] = [];
+  for (const t of transactions) {
+    let g = groups[groups.length - 1];
+    if (g?.date !== t.date) {
+      g = { date: t.date, total: 0, rows: [] };
+      groups.push(g);
+    }
+    g.total += t.type === "income" ? t.amount : -t.amount;
+    g.rows.push(t);
+  }
+  return groups;
 }
-
-const kindOf = (t: Transaction) => t.transaction_kind || (t.type === "income" ? "income" : "expense");
-const kindColor = (t: Transaction) =>
-  kindOf(t) === "income" ? "text-green-400" : kindOf(t) === "payment" ? "text-sky-400" : "text-accent";
-const savingsNote = (t: Transaction) => `${t.type === "income" ? "withdrawal from" : "deposit to"} savings`;
 
 function TransactionList({
   transactions,
@@ -261,39 +307,56 @@ function TransactionList({
   }
 
   if (transactions.length === 0) {
-    return <Empty>{filtered ? "no transactions match these filters" : "no transactions yet"}</Empty>;
+    return <Empty>{filtered ? "No transactions match these filters." : "No transactions yet."}</Empty>;
   }
+
+  const groups = groupByDay(transactions);
 
   if (!wide) {
     return (
-      <div className="space-y-2">
-        {transactions.map((t) => (
-          <TransactionCard key={t.id} t={t} onDelete={remove} />
+      <div className="flex flex-col gap-1.5">
+        {groups.map((g) => (
+          <div key={g.date}>
+            <div className="flex justify-between pb-0.5 pt-3 text-xs text-n-500">
+              <span>{formatDay(g.date)}</span>
+              <span>{signed(g.total)}</span>
+            </div>
+            {g.rows.map((t) => (
+              <TransactionCard key={t.id} t={t} onDelete={remove} />
+            ))}
+          </div>
         ))}
       </div>
     );
   }
 
   return (
-    <div className="bg-panel border border-border rounded-lg overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-muted text-xs border-b border-border">
+    <table className="table">
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th className="w-[110px]">Type</th>
+          <th className="w-40">Category</th>
+          <th className="w-[120px] text-right">Amount</th>
+          <th className="w-11"></th>
+        </tr>
+      </thead>
+      {groups.map((g) => (
+        <tbody key={g.date}>
           <tr>
-            <th className="text-left p-3">date</th>
-            <th className="text-left p-3">description</th>
-            <th className="text-left p-3">type</th>
-            <th className="text-left p-3">category</th>
-            <th className="text-right p-3">amount</th>
-            <th className="p-3"></th>
+            <td colSpan={5} className="!pt-[18px] text-xs text-n-500">
+              <span className="flex justify-between">
+                <span>{formatDay(g.date)}</span>
+                <span className="tabular-nums">{signed(g.total)}</span>
+              </span>
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {transactions.map((t) => (
+          {g.rows.map((t) => (
             <TransactionRow key={t.id} t={t} onDelete={remove} />
           ))}
         </tbody>
-      </table>
-    </div>
+      ))}
+    </table>
   );
 }
 
@@ -304,28 +367,18 @@ const TransactionCard = memo(function TransactionCard({
   t: Transaction;
   onDelete: (id: number) => void;
 }) {
+  const kind = kindOf(t);
   return (
-    <div className="bg-panel border border-border rounded-lg p-3 text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate">{t.description || "—"}</div>
-          <div className="text-[10px] text-muted mt-0.5">{formatDate(t.date)}</div>
-          {t.savings_account_id && <div className="text-[10px] text-green-400">{savingsNote(t)}</div>}
-        </div>
-        <div className={`shrink-0 text-right ${t.type === "income" ? "text-green-400" : "text-accent"}`}>
-          {t.type === "income" ? "+" : "-"}
-          {formatCurrency(t.amount)}
-        </div>
-      </div>
-      <div className="flex items-center justify-between gap-2 mt-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-xs ${kindColor(t)}`}>{kindOf(t)}</span>
-          {t.category_name && <Chip color={t.category_color ?? "#8b93a5"}>{t.category_name}</Chip>}
-        </div>
-        <TextButton tone="danger" onClick={() => onDelete(t.id)}>
-          delete
-        </TextButton>
-      </div>
+    <div className="rule-bottom flex min-h-14 items-center gap-3">
+      <Dot color={t.category_color ?? (kind === "savings" ? "var(--color-accent)" : null)} className="!h-2 !w-2" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px]">{t.description || t.category_name || "—"}</span>
+        <span className="truncate text-xs text-n-500">
+          {t.savings_account_id ? savingsNote(t) : `${kind} · ${t.category_name ?? "no category"}`}
+        </span>
+      </span>
+      <span className={`text-[15px] tabular-nums ${t.type === "income" ? "text-accent-300" : ""}`}>{amountOf(t)}</span>
+      <TextButton tone="danger" icon="trash" label="Delete" onClick={() => onDelete(t.id)} />
     </div>
   );
 });
@@ -337,27 +390,29 @@ const TransactionRow = memo(function TransactionRow({
   t: Transaction;
   onDelete: (id: number) => void;
 }) {
+  const kind = kindOf(t);
   return (
-    <tr className="border-b border-border/50 last:border-0">
-      <td className="p-3 text-muted">{formatDate(t.date)}</td>
-      <td className="p-3">
-        {t.description || "—"}
-        {t.savings_account_id && <div className="text-[10px] text-green-400">{savingsNote(t)}</div>}
+    <tr>
+      <td>
+        <div>{t.description || "—"}</div>
+        {t.savings_account_id && <div className="text-[11px] text-accent-300">{savingsNote(t)}</div>}
       </td>
-      <td className="p-3">
-        <span className={kindColor(t)}>{kindOf(t)}</span>
+      <td>
+        <span className={TAG[kind]}>{kind}</span>
       </td>
-      <td className="p-3">
-        {t.category_name ? <Chip color={t.category_color ?? "#8b93a5"}>{t.category_name}</Chip> : <span className="text-muted">—</span>}
+      <td>
+        {t.category_name ? (
+          <span className="flex items-center gap-[7px] text-[13px] text-n-300">
+            <Dot color={t.category_color} />
+            {t.category_name}
+          </span>
+        ) : (
+          <span className="text-n-600">—</span>
+        )}
       </td>
-      <td className={`p-3 text-right ${t.type === "income" ? "text-green-400" : "text-accent"}`}>
-        {t.type === "income" ? "+" : "-"}
-        {formatCurrency(t.amount)}
-      </td>
-      <td className="p-3 text-right">
-        <TextButton tone="danger" onClick={() => onDelete(t.id)}>
-          delete
-        </TextButton>
+      <td className={`text-right tabular-nums ${t.type === "income" ? "text-accent-300" : ""}`}>{amountOf(t)}</td>
+      <td className="text-right">
+        <TextButton tone="danger" icon="trash" label="Delete" onClick={() => onDelete(t.id)} />
       </td>
     </tr>
   );

@@ -1,5 +1,10 @@
 import type { Config } from "tailwindcss";
 
+// Colours come from the Nocturne tokens in globals.css, so utilities such as
+// `text-n-500` or `bg-surface` always follow the design system.
+const ramp = (name: string) =>
+  Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map((n) => [n, `var(--color-${name}-${n})`]));
+
 export default {
   // Hover styles only on real pointers, so tapped links on phones don't stay highlighted.
   future: { hoverOnlyWhenSupported: true },
@@ -7,14 +12,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: "#0f1115",
-        panel: "#171a21",
-        border: "#262b36",
-        accent: "#f59e0b",
-        muted: "#8b93a5",
+        bg: "var(--color-bg)",
+        surface: "var(--color-surface)",
+        ink: "var(--color-text)",
+        divider: "var(--color-divider)",
+        accent: { DEFAULT: "var(--color-accent)", ...ramp("accent") },
+        n: ramp("neutral"),
       },
       fontFamily: {
-        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
       },
     },
   },

@@ -47,7 +47,16 @@ export function payDateFor(year: number, month: number, payday: number) {
   return date;
 }
 
-/** What you can spend per day until the next pay day. */
+const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY = 86_400_000;
+
+/** "Mon, 27 Oct": the heading for a group of transactions on one day. */
+export function formatDay(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", SHORT_DATE);
+}
+
+/** What you can spend per day until the next pay day, plus where today sits in the pay period. */
 export function dailyAllowance(net: number, payday: number, now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -57,7 +66,12 @@ export function dailyAllowance(net: number, payday: number, now = new Date()) {
   let target = payDateFor(now.getFullYear(), month, payday);
   while (target <= start) target = payDateFor(now.getFullYear(), ++month, payday);
 
-  const days = Math.max(1, Math.ceil((target.getTime() - start.getTime()) / 86_400_000));
+  // The pay date before it opens the period we are in.
+  const periodStart = payDateFor(now.getFullYear(), month - 1, payday);
+
+  const days = Math.max(1, Math.ceil((target.getTime() - start.getTime()) / DAY));
+  const length = Math.max(1, Math.round((target.getTime() - periodStart.getTime()) / DAY));
+  const elapsed = Math.min(length, Math.max(0, Math.round((start.getTime() - periodStart.getTime()) / DAY)));
 
   return {
     amount: net / days,
@@ -65,6 +79,13 @@ export function dailyAllowance(net: number, payday: number, now = new Date()) {
     dateLabel: target.toLocaleDateString("en-GB", SHORT_DATE),
     /** Set when the pay day lands on a weekend, so the date shown is the Friday before it. */
     movedFrom: nominalDate(target, payday)?.toLocaleDateString("en-GB", SHORT_DATE) ?? null,
+    /** The pay period as a line: where it starts and ends, and how far along today is (0-100). */
+    cycle: {
+      startLabel: periodStart.toLocaleDateString("en-GB", DAY_MONTH),
+      endLabel: target.toLocaleDateString("en-GB", DAY_MONTH),
+      dayLabel: `Day ${Math.min(length, elapsed + 1)} of ${length}`,
+      percent: (elapsed / length) * 100,
+    },
   };
 }
 

@@ -21,12 +21,8 @@ export default function PasswordInput({
   const id = useId();
 
   return (
-    <div>
-      {label && (
-        <label htmlFor={id} className="block text-xs text-muted mb-2">
-          {label}
-        </label>
-      )}
+    <div className="field">
+      {label && <label htmlFor={id}>{label}</label>}
       <div className="relative">
         <input
           id={id}
@@ -41,10 +37,10 @@ export default function PasswordInput({
         <button
           type="button"
           onClick={() => setShow((v) => !v)}
-          className="absolute right-1 top-1/2 flex h-10 -translate-y-1/2 items-center px-2 text-[10px] uppercase tracking-wide text-muted hover:text-accent"
-          aria-label={show ? "hide code" : "show code"}
+          className="btn btn-ghost absolute right-1 top-1/2 -translate-y-1/2 !text-xs"
+          aria-label={show ? "Hide code" : "Show code"}
         >
-          {show ? "hide" : "show"}
+          {show ? "Hide" : "Show"}
         </button>
       </div>
     </div>
