@@ -83,9 +83,24 @@ project (remove it from the old Worker first). `wrangler.toml` supplies the D1 b
 - `src/lib/store.ts` - a tiny stale-while-revalidate cache: tabs show the last data at once and
   refresh in the background; edits update the screen first and then confirm with the server.
 - `src/lib/auth.tsx` - one shared session store, remembered per tab so the shell renders instantly.
-- `src/components/charts.tsx` - the donut and bar charts are plain SVG (no charting library).
+- `src/app/globals.css` - the Nocturne design system (tokens + `.btn` `.card` `.seg` `.tag` `.table` ...), with
+  Inter via `next/font` and Phosphor icons from `@phosphor-icons/web`. Retune the look in its `:root` tokens.
+- `src/components/charts.tsx` - the category and monthly bars are plain divs (no charting library).
 - `functions/api/*` - one file per endpoint. Every handler is wrapped in `authed(...)` and filters
   its queries by the signed-in user's id.
+
+## Recurring: pay periods, paying early and edits
+
+A *pay period* runs from one pay day to the next (a pay day on a weekend moves to the Friday before),
+not by calendar month. The Recurring page shows what is due before the next pay day, lets you pay a bill
+early (it logs today's transaction, skips the automatic post, and can be undone), and lets you edit an item
+now or from the next pay period, with a history of changes. Savings accounts can also add part of their
+balance to net available. All of this needs the one-time migration:
+
+```bash
+npm run db:migrate:local-recurring-edits    # local dev database
+npm run db:migrate:remote-recurring-edits   # production database
+```
 
 ## 6. Savings accounts
 
@@ -98,9 +113,9 @@ Savings deposits and withdrawals are now entered from `/transactions`. Each
 movement is logged in the transaction history and linked to its savings
 account. Deleting a linked movement reverses its balance change.
 
-Regular transactions can be labeled as `expense`, `payment`, or `income`.
-Payments count as spending in the dashboard while remaining distinct in the
-transaction log.
+Regular transactions are labeled `expense` or `income`; savings movements are
+their own kind. (A separate "payment" type used to exist. It always counted as
+spending, so migration 012 turned those into expenses.)
 
 ## Notes
 

@@ -2,14 +2,14 @@ import {
   authed, categoriesFor, fail, isoDate, json, num, oneOf, readBody, resolveCategoryId, savingsNamesFor, text,
 } from "../_lib";
 
-const KINDS = ["expense", "payment", "income", "savings"] as const;
+const KINDS = ["expense", "income", "savings"] as const;
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 2000;
 
 /**
  * The newest transactions, optionally narrowed with
- *   ?kind=expense|payment|income|savings   and/or   ?category=<id>|none
+ *   ?kind=expense|income|savings   and/or   ?category=<id>|none
  * `?limit=` says how many to return (default 50); `hasMore` says whether there
  * are older ones, so the page can offer "load more". Also returns the
  * categories and savings accounts the forms and filters need.
@@ -54,7 +54,7 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
 export const onRequestPost = authed(async ({ request, env }, userId) => {
   const body = await readBody(request);
   const amount = num(body.amount);
-  const kind = oneOf(body.transaction_kind, ["expense", "payment", "income"] as const);
+  const kind = oneOf(body.transaction_kind, ["expense", "income"] as const);
   if (!kind) return fail(400, "Pick a transaction type");
   if (amount <= 0) return fail(400, "Enter an amount above zero");
 

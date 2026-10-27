@@ -17,7 +17,7 @@ export interface SavingsOption {
   balance: number;
 }
 
-export type TransactionKind = "expense" | "payment" | "income" | "savings";
+export type TransactionKind = "expense" | "income" | "savings";
 
 export interface Transaction {
   id: number;
@@ -47,16 +47,54 @@ export interface RecurringItem {
   frequency: "weekly" | "monthly" | "yearly";
   next_due: string;
   active: number;
+  /** 1 when it is due on pay day instead of a fixed date. */
+  due_on_payday: number;
   savings_direction: "deposit" | "withdraw" | null;
   savings_name: string | null;
   category_name: string | null;
   category_color: string | null;
 }
 
+/** An edit to a recurring item: scheduled (applied_at null) or in effect, which makes it history. */
+export interface RecurringChange {
+  id: number;
+  recurring_id: number;
+  effective_from: string;
+  amount: number;
+  description: string | null;
+  /** 0 = pay day, 1-31 = day of month, null = not changed. */
+  due_day: number | null;
+  old_amount: number | null;
+  old_description: string | null;
+  old_due_day: number | null;
+  applied_at: string | null;
+}
+
+/** An occurrence of a recurring item that became a transaction. */
+export interface RecurringPost {
+  id: number;
+  recurring_id: number;
+  occurrence: string;
+  kind: "early" | "auto";
+  /** Which pay it counts against: -1 last, 0 this, 1 next. */
+  charged_to: -1 | 0 | 1;
+  created_at: string;
+  amount: number;
+  description: string | null;
+  type: "income" | "expense";
+  savings_account_id: number | null;
+  category_name: string | null;
+  category_color: string | null;
+  savings_name: string | null;
+}
+
 export interface RecurringData {
   items: RecurringItem[];
   categories: Category[];
   savings: SavingsOption[];
+  payday: number;
+  changes: RecurringChange[];
+  posts: RecurringPost[];
 }
 
 export type SavingsType = "emergency" | "holiday" | "home" | "retirement" | "general";
@@ -71,6 +109,9 @@ export interface SavingsAccount {
   interest_rate: number;
   affordability_visible: number;
   include_in_net: number;
+  /** 1 when part of the balance counts toward net available. */
+  add_to_net: number;
+  add_to_net_amount: number;
 }
 
 export interface Dashboard {
@@ -79,6 +120,8 @@ export interface Dashboard {
   savingsDeposits: number;
   savingsWithdrawals: number;
   netWorth: number;
+  /** The slice of savings balances the user chose to add to net available. */
+  fromSavings: number;
   payday: number;
   byCategory: { name: string; color: string; value: number }[];
   monthly: { month: string; income: number; expense: number }[];

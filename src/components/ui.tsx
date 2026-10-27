@@ -1,7 +1,33 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, type ReactNode } from "react";
 import { useAction } from "@/lib/hooks";
+
+/** A Phosphor icon (see https://phosphoricons.com), e.g. <Icon name="plus" />. */
+export function Icon({ name, className = "" }: { name: string; className?: string }) {
+  return <i aria-hidden="true" className={`ph ph-${name} ${className}`} />;
+}
+
+/** Page title with an optional line under it and an action (a button) on the right. */
+export function PageHeader({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="mr-auto min-w-0">
+        <h3 className="m-0 text-[25px]">{title}</h3>
+        {subtitle && <p className="m-0 mt-1.5 text-sm text-n-400">{subtitle}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
 
 export function Panel({
   title,
@@ -13,18 +39,37 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 bg-panel border border-border rounded-lg p-4 ${className}`}>
-      {title && <h2 className="text-xs font-normal text-muted mb-3">{title}</h2>}
+    <section className={`card elev-sm min-w-0 gap-3.5 p-4 sm:px-[18px] ${className}`}>
+      {title && <div className="card-title">{title}</div>}
       {children}
     </section>
   );
 }
 
-export function StatCard({ label, value, color }: { label: string; value: string; color: string }) {
+/** A small label over a figure, with an optional icon and a line of detail underneath. */
+export function StatCard({
+  label,
+  value,
+  meta,
+  icon,
+  accent = false,
+}: {
+  label: string;
+  value: string;
+  meta?: string;
+  icon?: string;
+  accent?: boolean;
+}) {
   return (
-    <div className="bg-panel border border-border rounded-lg p-3 sm:p-4">
-      <div className="text-xs text-muted mb-1">{label}</div>
-      <div className={`text-xl sm:text-2xl ${color}`}>{value}</div>
+    <div className="card elev-sm min-w-0 px-4 py-3.5 sm:px-[18px] sm:py-4">
+      <div className="card-meta">
+        {icon && <Icon name={icon} />}
+        {label}
+      </div>
+      <div className={`text-[26px] font-medium tracking-[-0.02em] sm:text-[28px] ${accent ? "text-accent-300" : ""}`}>
+        {value}
+      </div>
+      {meta && <div className="card-meta">{meta}</div>}
     </div>
   );
 }
@@ -39,10 +84,10 @@ export function Field({
   className?: string;
 }) {
   return (
-    <label className={`block min-w-0 ${className}`}>
-      <span className="block text-[10px] text-muted mb-1">{label}</span>
+    <div className={`field min-w-0 ${className}`}>
+      <label>{label}</label>
       {children}
-    </label>
+    </div>
   );
 }
 
@@ -81,7 +126,7 @@ export function Form({
         </fieldset>
       </PendingContext.Provider>
       {error && (
-        <p role="alert" className="col-span-full text-xs text-red-400">
+        <p role="alert" className="col-span-full m-0 mt-2 text-xs text-accent-300">
           {error}
         </p>
       )}
@@ -90,61 +135,151 @@ export function Form({
 }
 
 const BUTTON = {
-  primary: "bg-accent text-bg hover:opacity-90",
-  outline: "border border-accent text-accent hover:bg-accent hover:text-bg",
-  danger: "border border-red-500 text-red-400 hover:bg-red-500 hover:text-bg",
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  danger: "btn-secondary",
 } as const;
 
 export function SubmitButton({
   children,
-  busy = "saving…",
+  busy = "Saving…",
   variant = "primary",
+  icon,
   className = "",
 }: {
   children: ReactNode;
   busy?: string;
   variant?: keyof typeof BUTTON;
+  icon?: string;
   className?: string;
 }) {
   const pending = useContext(PendingContext);
   return (
-    <button
-      type="submit"
-      className={`w-full rounded px-3 py-2 text-sm transition-opacity disabled:opacity-60 ${BUTTON[variant]} ${className}`}
-    >
-      {pending ? busy : children}
+    <button type="submit" className={`btn ${BUTTON[variant]} min-h-9 px-[18px] ${className}`}>
+      {pending ? (
+        busy
+      ) : (
+        <>
+          {icon && <Icon name={icon} />}
+          {children}
+        </>
+      )}
     </button>
   );
 }
 
-/** A small text button (delete, pause, ...) with a comfortable tap target on phones. */
+/** A small quiet button (delete, pause, ...) with a comfortable tap target on phones. */
 export function TextButton({
   children,
   onClick,
+  icon,
+  label,
   tone = "default",
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   onClick: () => void;
+  icon?: string;
+  /** Spoken name for an icon-only button. */
+  label?: string;
   tone?: "default" | "danger";
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`tap text-xs text-muted ${tone === "danger" ? "hover:text-red-400" : "hover:text-accent"}`}
+      aria-label={label}
+      className={`btn btn-ghost text-[13px] ${tone === "danger" ? "!text-n-600 hover:!text-accent-300" : ""}`}
     >
+      {icon && <Icon name={icon} className="text-base" />}
       {children}
     </button>
   );
 }
 
+/** Segmented control on native radio inputs. Works controlled (value/onChange). */
+export function Seg<T extends string>({
+  options,
+  value,
+  onChange,
+  className = "",
+  label,
+}: {
+  options: readonly { value: T; label: string; icon?: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+  label: string;
+}) {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className={`seg ${className}`}>
+      {options.map((o) => (
+        <label key={o.value} className="seg-opt min-w-0 flex-1 justify-center whitespace-nowrap !px-1 text-[12.5px] sm:flex-none sm:!px-3 sm:text-[13px]">
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
+          {o.icon && <Icon name={o.icon} className="hidden sm:inline" />}
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** A modal over a dimmed page. Click outside or press Escape to close. */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  className = "",
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const titleId = useId();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="dialog-backdrop z-40" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`dialog max-h-[calc(100vh-2rem)] overflow-y-auto ${className}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div id={titleId} className="dialog-title">
+          {title}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The small coloured dot that stands for a category. */
+export function Dot({ color, className = "" }: { color?: string | null; className?: string }) {
+  return (
+    <i
+      aria-hidden="true"
+      className={`inline-block h-[7px] w-[7px] shrink-0 rounded-full ${className}`}
+      style={{ background: color ?? "var(--color-neutral-600)" }}
+    />
+  );
+}
+
 export function Skeleton({ className = "h-40" }: { className?: string }) {
-  return <div className={`bg-panel border border-border rounded-lg ${className}`} />;
+  return <div className={`card elev-sm ${className}`} />;
 }
 
 export function PageSkeleton() {
   return (
-    <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="loading">
+    <div className="animate-pulse space-y-4" aria-busy="true" aria-label="loading">
       <Skeleton className="h-20" />
       <Skeleton />
       <Skeleton />
@@ -154,24 +289,32 @@ export function PageSkeleton() {
 
 export function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return (
-    <div role="alert" className="bg-panel border border-red-500/40 rounded-lg p-4 text-sm">
-      <p className="text-red-400">{error}</p>
-      <button onClick={retry} className="tap mt-2 text-xs text-muted hover:text-accent">
-        try again
+    <div role="alert" className="card elev-sm p-4 text-sm">
+      <p className="m-0 text-accent-300">{error}</p>
+      <button onClick={retry} className="btn btn-ghost mt-2 text-xs">
+        <Icon name="arrow-clockwise" />
+        Try again
       </button>
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="text-center text-muted py-6 text-sm">{children}</div>;
+  return <div className="py-6 text-sm text-n-500">{children}</div>;
 }
 
-export function Chip({ color, children }: { color: string; children: ReactNode }) {
+/** The one-line explanation that sits under a form or a list. */
+export function Note({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <p className={`m-0 text-xs text-n-500 [text-wrap:pretty] ${className}`}>{children}</p>;
+}
+
+/** A section heading with a small count or hint on the right. */
+export function SectionHead({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
-    <span className="px-2 py-0.5 rounded text-xs" style={{ background: `${color}22`, color }}>
-      {children}
-    </span>
+    <div className="mb-3.5 flex items-baseline justify-between gap-3">
+      <h5 className="m-0">{title}</h5>
+      {hint && <span className="text-xs text-n-500">{hint}</span>}
+    </div>
   );
 }
 

@@ -5,8 +5,8 @@ import { put } from "@/lib/api";
 import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Dashboard } from "@/lib/types";
-import { DonutChart, MonthlyChart } from "@/components/charts";
-import { Form, Loaded, Panel, StatCard } from "@/components/ui";
+import { CategoryBars, MonthlyBars } from "@/components/charts";
+import { Form, Loaded, SectionHead, StatCard, SubmitButton } from "@/components/ui";
 
 export default function DashboardPage() {
   // Read once: the key must stay the same for the life of the page.
@@ -17,66 +17,108 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth;
+        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth + d.fromSavings;
         const allowance = dailyAllowance(net, d.payday);
-        const tone = (n: number) => (n >= 0 ? "text-green-400" : "text-red-400");
+        const { cycle } = allowance;
+        const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
+        const monthName = new Date().toLocaleDateString("en-GB", { month: "long" });
 
         return (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-              <StatCard label="income (mtd)" value={formatCurrency(d.income)} color="text-green-400" />
-              <StatCard label="expense (mtd)" value={formatCurrency(d.expense)} color="text-accent" />
-              <StatCard label="net available" value={formatCurrency(net)} color={tone(net)} />
+          <div className="flex flex-col gap-8 sm:gap-8">
+            <div className="grid grid-cols-1 items-end gap-6 md:grid-cols-[minmax(0,1fr)_300px] md:gap-10">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.1em] text-accent">Available per day</div>
+                <div className="mt-1 flex items-baseline gap-2 sm:mt-1.5 sm:gap-2.5">
+                  <span
+                    className={`text-[56px] font-medium leading-none tracking-[-0.03em] sm:text-[76px] ${
+                      allowance.amount < 0 ? "text-accent-300" : ""
+                    }`}
+                  >
+                    {formatCurrency(allowance.amount)}
+                  </span>
+                  <span className="text-base text-n-500 sm:text-xl">/ day</span>
+                </div>
+                <p className="m-0 mt-2.5 max-w-[520px] text-[13px] text-n-400 [text-wrap:pretty] sm:mt-3 sm:text-sm">
+                  {allowance.days} {allowance.days === 1 ? "day" : "days"} until {allowance.dateLabel}
+                  {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`}, based on{" "}
+                  {formatCurrency(net)} net available
+                  {d.fromSavings > 0 && ` (incl. ${formatCurrency(d.fromSavings)} from savings)`}. Savings deposits
+                  reduce this; withdrawals add to it.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 sm:gap-2">
+                <div className="relative h-0.5 bg-gradient-to-r from-n-800 from-80% to-transparent">
+                  <div className="absolute left-0 top-0 h-0.5 bg-accent" style={{ width: `${cycle.percent}%` }} />
+                  <div
+                    className="absolute -top-1 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-accent"
+                    style={{ left: `${cycle.percent}%`, boxShadow: "0 0 12px var(--color-accent)" }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs text-n-500">
+                  <span>{cycle.startLabel}</span>
+                  <span>{cycle.dayLabel}</span>
+                  <span>{cycle.endLabel}</span>
+                </div>
+
+                <Form
+                  keepValues
+                  className="mt-2.5 flex items-center gap-2"
+                  onSubmit={async (v) => {
+                    const { payday_of_month } = await put<{ payday_of_month: number }>("/api/settings", v);
+                    setData<Dashboard>(key, (cur) => ({ ...cur, payday: payday_of_month }));
+                    revalidate();
+                  }}
+                >
+                  <label htmlFor="payday_of_month" className="mr-auto text-xs text-n-500">
+                    Pay day of month
+                  </label>
+                  <input
+                    id="payday_of_month"
+                    name="payday_of_month"
+                    type="number"
+                    min="1"
+                    max="28"
+                    defaultValue={d.payday}
+                    key={d.payday}
+                    className="input !min-h-8 w-16 !px-2 !py-1"
+                  />
+                  <SubmitButton variant="secondary" className="!min-h-8 !px-3">
+                    Save
+                  </SubmitButton>
+                </Form>
+              </div>
             </div>
 
-            <Panel>
-              <div className="text-xs text-muted mb-1">daily available from net income</div>
-              <div className={`text-2xl ${tone(allowance.amount)}`}>{formatCurrency(allowance.amount)}/day</div>
-              <div className="text-xs text-muted mt-1">
-                {allowance.days} days until {allowance.dateLabel}
-                {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`} · based on {formatCurrency(net)} net
-                available
-              </div>
-              <div className="text-[10px] text-muted mt-2">
-                Savings deposits reduce this amount; withdrawals increase it. Savings accounts marked
-                &quot;count toward net worth&quot; are also included.
-              </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <StatCard icon="arrow-down-left" label="Income this month" value={formatCurrency(d.income)} />
+              <StatCard icon="arrow-up-right" label="Spent this month" value={formatCurrency(d.expense)} meta={spentShare} />
+              <StatCard
+                icon="wallet"
+                label="Net available"
+                value={formatCurrency(net)}
+                meta={
+                  d.fromSavings > 0
+                    ? `incl. ${formatCurrency(d.fromSavings)} from savings${
+                        d.savingsDeposits > 0 ? ` · after ${formatCurrency(d.savingsDeposits)} moved in` : ""
+                      }`
+                    : d.savingsDeposits > 0
+                      ? `after ${formatCurrency(d.savingsDeposits)} moved to savings`
+                      : "income minus spending and savings"
+                }
+                accent
+              />
+            </div>
 
-              <Form
-                keepValues
-                className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border"
-                onSubmit={async (v) => {
-                  const { payday_of_month } = await put<{ payday_of_month: number }>("/api/settings", v);
-                  setData<Dashboard>(key, (cur) => ({ ...cur, payday: payday_of_month }));
-                  revalidate();
-                }}
-              >
-                <label htmlFor="payday_of_month" className="text-xs text-muted sm:text-[10px]">
-                  pay day (day of month)
-                </label>
-                <input
-                  id="payday_of_month"
-                  name="payday_of_month"
-                  type="number"
-                  min="1"
-                  max="28"
-                  defaultValue={d.payday}
-                  key={d.payday}
-                  className="input w-20 text-xs py-1.5 sm:w-16 sm:py-1"
-                />
-                <button className="text-sm bg-accent text-bg px-3 py-1.5 rounded sm:text-[10px] sm:px-2 sm:py-1 hover:opacity-90 transition-opacity">
-                  save
-                </button>
-              </Form>
-            </Panel>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
-              <Panel title="spend by category (this month)">
-                <DonutChart data={d.byCategory} />
-              </Panel>
-              <Panel title="last 6 months">
-                <MonthlyChart data={d.monthly} />
-              </Panel>
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
+              <section className="min-w-0">
+                <SectionHead title="Spend by category" hint={monthName} />
+                <CategoryBars data={d.byCategory} />
+              </section>
+              <section className="min-w-0">
+                <SectionHead title="Last 6 months" />
+                <MonthlyBars data={d.monthly} />
+              </section>
             </div>
           </div>
         );

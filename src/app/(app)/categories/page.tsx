@@ -1,57 +1,97 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { del, post } from "@/lib/api";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Category } from "@/lib/types";
-import { Field, Form, Loaded, Panel, SubmitButton, TextButton } from "@/components/ui";
+import { MoreTabs } from "@/components/NavLinks";
+import { Field, Form, Loaded, Note, PageHeader, SectionHead, SubmitButton, TextButton } from "@/components/ui";
 
 const KEY = "/api/categories";
 type Data = { categories: Category[] };
+
+// Steps of the Nocturne ramps, as hex because the API stores a hex colour.
+const SWATCHES = ["#9184d9", "#d2cefd", "#b5abfc", "#796cbf", "#5d5294", "#cfd3e5", "#9397ab", "#595d6c"];
 
 export default function CategoriesPage() {
   const state = useApi<Data>(KEY);
 
   return (
-    <Loaded state={state}>
-      {({ categories }) => (
-        <div className="space-y-8">
-          <Panel title="new category">
-            <Form
-              className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 lg:gap-2"
-              onSubmit={async (v) => {
-                await post(KEY, v);
-                revalidate();
-              }}
-            >
-              <Field label="name">
-                <input name="name" required className="input" placeholder="e.g. Utilities" />
-              </Field>
-              <Field label="type">
-                <select name="type" className="input" defaultValue="expense">
-                  <option value="expense">expense</option>
-                  <option value="income">income</option>
-                </select>
-              </Field>
-              <Field label="color">
-                <input name="color" type="color" defaultValue="#f59e0b" className="input h-[34px] p-1" />
-              </Field>
-              <SubmitButton>add</SubmitButton>
-            </Form>
-          </Panel>
+    <div className="flex flex-col gap-6 sm:gap-7">
+      <MoreTabs />
+      <PageHeader title="Categories" />
+      <Loaded state={state}>
+        {({ categories }) => (
+          <>
+            <NewCategoryForm />
+            <CategoryList categories={categories} />
+            <Note>Shared categories are available to everyone and can&apos;t be deleted.</Note>
+          </>
+        )}
+      </Loaded>
+    </div>
+  );
+}
 
-          <CategoryList categories={categories} />
-        </div>
-      )}
-    </Loaded>
+function NewCategoryForm() {
+  const [color, setColor] = useState(SWATCHES[0]);
+
+  return (
+    <Form
+      className="card elev-sm gap-3.5 p-4 sm:px-[18px]"
+      onSubmit={async (v) => {
+        await post(KEY, v);
+        revalidate();
+      }}
+    >
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[240px_auto_minmax(0,1fr)_auto]">
+        <Field label="Name">
+          <input name="name" required className="input" placeholder="e.g. Utilities" />
+        </Field>
+        <Field label="Type" className="sm:min-w-max">
+          <div className="seg flex sm:inline-flex">
+            {(["expense", "income"] as const).map((type) => (
+              <label key={type} className="seg-opt flex-1 justify-center whitespace-nowrap capitalize">
+                <input type="radio" name="type" value={type} defaultChecked={type === "expense"} />
+                {type}
+              </label>
+            ))}
+          </div>
+        </Field>
+        <Field label="Color">
+          <input type="hidden" name="color" value={color} />
+          <div role="radiogroup" aria-label="Color" className="flex min-h-9 flex-wrap items-center gap-2.5">
+            {SWATCHES.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                role="radio"
+                aria-checked={color === hex}
+                aria-label={hex}
+                onClick={() => setColor(hex)}
+                className="h-[22px] w-[22px] cursor-pointer rounded-full border-0 p-0"
+                style={{
+                  background: hex,
+                  boxShadow: color === hex ? "0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-text)" : "none",
+                }}
+              />
+            ))}
+          </div>
+        </Field>
+        <SubmitButton icon="plus">Add</SubmitButton>
+      </div>
+    </Form>
   );
 }
 
 function CategoryList({ categories }: { categories: Category[] }) {
-  const sorted = useMemo(
-    () => [...categories].sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)),
-    [categories],
-  );
+  const groups = useMemo(() => {
+    const sorted = [...categories].sort((a, b) => a.name.localeCompare(b.name));
+    return [
+      { title: "Expense", items: sorted.filter((c) => c.type === "expense") },
+      { title: "Income", items: sorted.filter((c) => c.type === "income") },
+    ];
+  }, [categories]);
 
   async function remove(id: number) {
     setData<Data>(KEY, (d) => ({ categories: d.categories.filter((c) => c.id !== id) }));
@@ -63,15 +103,22 @@ function CategoryList({ categories }: { categories: Category[] }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
-      {sorted.map((c) => (
-        <CategoryCard key={c.id} category={c} onDelete={remove} />
+    <div className="grid grid-cols-1 items-start gap-7 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-10">
+      {groups.map((g) => (
+        <section key={g.title} className="min-w-0">
+          <SectionHead title={g.title} hint={g.items.length} />
+          <div>
+            {g.items.map((c) => (
+              <CategoryRow key={c.id} category={c} onDelete={remove} />
+            ))}
+          </div>
+        </section>
       ))}
     </div>
   );
 }
 
-const CategoryCard = memo(function CategoryCard({
+const CategoryRow = memo(function CategoryRow({
   category: c,
   onDelete,
 }: {
@@ -79,23 +126,13 @@ const CategoryCard = memo(function CategoryCard({
   onDelete: (id: number) => void;
 }) {
   return (
-    <div className="min-w-0 overflow-hidden bg-panel border border-border rounded-lg p-3 flex items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
-        <div className="min-w-0">
-          <div className="text-sm truncate">{c.name}</div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted">
-            <span>{c.type}</span>
-            {c.user_id === null && <span className="border border-border rounded px-1">shared</span>}
-          </div>
-        </div>
-      </div>
-      {c.user_id !== null && (
-        <div className="shrink-0">
-          <TextButton tone="danger" onClick={() => onDelete(c.id)}>
-            delete
-          </TextButton>
-        </div>
+    <div className="rule-bottom flex min-h-12 items-center gap-2.5">
+      <i aria-hidden="true" className="h-[9px] w-[9px] shrink-0 rounded-full" style={{ background: c.color }} />
+      <span className="min-w-0 flex-1 truncate">{c.name}</span>
+      {c.user_id === null ? (
+        <span className="tag tag-neutral">shared</span>
+      ) : (
+        <TextButton tone="danger" icon="trash" label={`Delete ${c.name}`} onClick={() => onDelete(c.id)} />
       )}
     </div>
   );

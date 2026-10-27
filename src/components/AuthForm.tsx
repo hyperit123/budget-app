@@ -7,7 +7,8 @@ import { post } from "@/lib/api";
 import { setAuthUser, useAuth } from "@/lib/auth";
 import type { AuthUser } from "@/lib/types";
 import PasswordInput from "./PasswordInput";
-import { Form, SubmitButton } from "./ui";
+import Brand from "./Brand";
+import { Field, Form, SubmitButton } from "./ui";
 
 function AuthCard({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -24,10 +25,10 @@ function AuthCard({ mode }: { mode: "login" | "signup" }) {
   }, [auth.status, destination, router]);
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4">
-      <div className="w-full max-w-sm bg-panel border border-border rounded-lg p-6">
-        <div className="text-accent text-sm tracking-widest mb-2">$ budget</div>
-        <h1 className="text-xl mb-6">{signup ? "create an account" : "sign in"}</h1>
+    <main className="ground ground-auth grid place-items-center px-5 py-12">
+      <div className="card elev-md w-full max-w-[380px] gap-[18px] px-7 pb-6 pt-7">
+        <Brand className="!mr-0 !text-base" />
+        <h3 className="m-0 text-[25px]">{signup ? "Create an account" : "Sign in"}</h3>
 
         <Form
           keepValues
@@ -38,45 +39,42 @@ function AuthCard({ mode }: { mode: "login" | "signup" }) {
             router.replace(destination);
           }}
         >
-          <div>
-            <label className="block text-xs text-muted mb-2" htmlFor="email">
-              email
-            </label>
+          <Field label="Email">
             <input
-              id="email"
               name="email"
               type="email"
               autoComplete="username"
+              placeholder="you@example.com"
               required
               autoFocus
-              className="input px-3 py-2"
+              className="input"
             />
-          </div>
+          </Field>
           <PasswordInput
             name="access_code"
-            label={signup ? "choose an access code (min 6 chars)" : "access code"}
+            label={signup ? "Choose an access code (min 6 chars)" : "Access code"}
             autoComplete={signup ? "new-password" : "current-password"}
             required
             minLength={signup ? 6 : undefined}
           />
-          {signup && <PasswordInput name="signup_code" label="invite code" required />}
-          <SubmitButton busy={signup ? "creating…" : "unlocking…"}>{signup ? "create account" : "unlock"}</SubmitButton>
+          {signup && <PasswordInput name="signup_code" label="Invite code" required />}
+          <SubmitButton
+            icon={signup ? "user-plus" : "sign-in"}
+            busy={signup ? "Creating…" : "Unlocking…"}
+            className="btn-block !min-h-[38px]"
+          >
+            {signup ? "Create account" : "Sign in"}
+          </SubmitButton>
         </Form>
 
-        <p className="mt-6 text-sm text-muted">
+        <p className="m-0 text-[13px] text-n-400">
           {signup ? (
             <>
-              have an account?{" "}
-              <Link href="/login" className="text-accent hover:underline">
-                sign in
-              </Link>
+              Have an account? <Link href="/login">Sign in</Link>
             </>
           ) : (
             <>
-              new here?{" "}
-              <Link href="/signup" className="text-accent hover:underline">
-                create an account
-              </Link>
+              New here? <Link href="/signup">Create an account</Link>
             </>
           )}
         </p>
