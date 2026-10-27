@@ -50,7 +50,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="rule-top fixed inset-x-0 bottom-0 z-20 flex bg-bg px-1.5 pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:hidden"
+      className="rule-top fixed inset-x-0 bottom-0 z-20 flex bg-[color-mix(in_srgb,var(--color-bg)_80%,transparent)] px-1.5 backdrop-blur-md pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:hidden"
     >
       {tabs.map(({ href, label, icon, match }) => {
         const active = match.some((m) => isActive(pathname, m));
