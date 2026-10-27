@@ -8,6 +8,8 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 export const metadata: Metadata = {
   title: "Budget",
   description: "Personal budget tracker",
+  // Opens like an app, with its own name, when added to an iPhone's home screen.
+  appleWebApp: { capable: true, title: "Budget", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
