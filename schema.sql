@@ -126,10 +126,10 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 -- Starter categories are shared (user_id NULL) so every account sees them.
 INSERT OR IGNORE INTO categories (user_id, name, type, color) VALUES
-  (NULL, 'Salary', 'income', '#22c55e'),
-  (NULL, 'Groceries', 'expense', '#f59e0b'),
-  (NULL, 'Rent', 'expense', '#ef4444'),
-  (NULL, 'Transport', 'expense', '#3b82f6'),
-  (NULL, 'Subscriptions', 'expense', '#a855f7'),
-  (NULL, 'Fun', 'expense', '#ec4899'),
-  (NULL, 'Other', 'expense', '#94a3b8');
+  (NULL, 'Salary', 'income', '#9184d9'),
+  (NULL, 'Groceries', 'expense', '#796cbf'),
+  (NULL, 'Rent', 'expense', '#b5abfc'),
+  (NULL, 'Transport', 'expense', '#b2b6ca'),
+  (NULL, 'Subscriptions', 'expense', '#5d5294'),
+  (NULL, 'Fun', 'expense', '#d2cefd'),
+  (NULL, 'Other', 'expense', '#75798c');

@@ -17,7 +17,7 @@ export interface SavingsOption {
   balance: number;
 }
 
-export type TransactionKind = "expense" | "payment" | "income" | "savings";
+export type TransactionKind = "expense" | "income" | "savings";
 
 export interface Transaction {
   id: number;

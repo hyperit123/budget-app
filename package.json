@@ -24,7 +24,9 @@
     "db:migrate:local-sessions": "wrangler d1 execute budget-db --local --file=./migrations/010_sessions.sql",
     "db:migrate:remote-sessions": "wrangler d1 execute budget-db --remote --file=./migrations/010_sessions.sql",
     "db:migrate:local-recurring-edits": "wrangler d1 execute budget-db --local --file=./migrations/011_recurring_edits_and_payments.sql",
-    "db:migrate:remote-recurring-edits": "wrangler d1 execute budget-db --remote --file=./migrations/011_recurring_edits_and_payments.sql"
+    "db:migrate:remote-recurring-edits": "wrangler d1 execute budget-db --remote --file=./migrations/011_recurring_edits_and_payments.sql",
+    "db:migrate:local-nocturne": "wrangler d1 execute budget-db --local --file=./migrations/012_nocturne_categories_drop_payment.sql",
+    "db:migrate:remote-nocturne": "wrangler d1 execute budget-db --remote --file=./migrations/012_nocturne_categories_drop_payment.sql"
   },
   "dependencies": {
     "@phosphor-icons/web": "2.1.1",

@@ -113,9 +113,9 @@ Savings deposits and withdrawals are now entered from `/transactions`. Each
 movement is logged in the transaction history and linked to its savings
 account. Deleting a linked movement reverses its balance change.
 
-Regular transactions can be labeled as `expense`, `payment`, or `income`.
-Payments count as spending in the dashboard while remaining distinct in the
-transaction log.
+Regular transactions are labeled `expense` or `income`; savings movements are
+their own kind. (A separate "payment" type used to exist. It always counted as
+spending, so migration 012 turned those into expenses.)
 
 ## Notes
 

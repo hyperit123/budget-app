@@ -105,7 +105,6 @@ export default function TransactionsPage() {
 
 const LOG_KINDS = [
   { value: "expense", label: "Expense", icon: "arrow-up-right" },
-  { value: "payment", label: "Payment", icon: "receipt" },
   { value: "income", label: "Income", icon: "arrow-down-left" },
   { value: "savings", label: "Savings", icon: "piggy-bank" },
 ] as const;
@@ -114,7 +113,6 @@ type LogKind = (typeof LOG_KINDS)[number]["value"];
 
 const HINTS: Record<LogKind, string> = {
   expense: "Counts as spending on the dashboard.",
-  payment: "Bills and fixed costs: counted as spending, kept distinct in the log.",
   income: "Adds to net available until pay day.",
   savings: "Moves money to or from a savings account. Monthly? Set it up under Recurring.",
 };
@@ -203,7 +201,6 @@ function LogForm({ categories, savings }: { categories: Category[]; savings: Sav
 const KIND_FILTERS = [
   { value: "", label: "All" },
   { value: "expense", label: "Expenses" },
-  { value: "payment", label: "Payments" },
   { value: "income", label: "Income" },
   { value: "savings", label: "Savings" },
 ] as const;
@@ -249,13 +246,13 @@ function Filters({
 // The list, grouped by day
 // ---------------------------------------------------------------------------
 
+// Older rows may still say "payment"; it was always counted as spending, so it reads as an expense.
 const kindOf = (t: Transaction): TransactionKind =>
-  t.transaction_kind || (t.type === "income" ? "income" : "expense");
+  t.transaction_kind === "savings" ? "savings" : t.type === "income" ? "income" : "expense";
 
 const TAG: Record<TransactionKind, string> = {
   income: "tag tag-accent",
   expense: "tag tag-neutral",
-  payment: "tag tag-neutral",
   savings: "tag tag-outline",
 };
 
