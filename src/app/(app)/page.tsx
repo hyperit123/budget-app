@@ -19,10 +19,9 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        // Net available = what's left of this month's income + what savings contribute.
-        const fromIncome = d.income - d.expense;
-        const fromSavingsTotal = d.netWorth + d.fromSavings + d.savingsWithdrawals - d.savingsDeposits;
-        const net = fromIncome + fromSavingsTotal;
+        // Money not sitting in a savings account: this month's income less spending and savings moves.
+        const looseCash = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
+        const net = looseCash + d.fromSavings + d.netWorth;
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
@@ -103,14 +102,11 @@ export default function DashboardPage() {
                 label="Net available"
                 value={formatCurrency(net)}
                 breakdown={[
-                  { label: "From income", value: signed(fromIncome) },
-                  { label: "Income this month", value: signed(d.income), sub: true },
-                  { label: "Spent this month", value: signed(-d.expense), sub: true },
-                  { label: "From savings", value: signed(fromSavingsTotal) },
-                  { label: "Marked to add to net available", value: signed(d.fromSavings), sub: true },
-                  { label: "Balances counted toward net worth", value: signed(d.netWorth), sub: true },
-                  { label: "Withdrawn from savings", value: signed(d.savingsWithdrawals), sub: true },
-                  { label: "Moved into savings", value: signed(-d.savingsDeposits), sub: true },
+                  { label: "From savings accounts", value: formatCurrency(d.fromSavings) },
+                  { label: "Not in savings (loose cash)", value: signed(looseCash) },
+                  ...(d.netWorth !== 0
+                    ? [{ label: "Other savings (net worth toggle)", value: signed(d.netWorth) }]
+                    : []),
                 ]}
                 accent
               />
