@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, type ReactNode } from "react";
 import { useAction } from "@/lib/hooks";
 
 /** A Phosphor icon (see https://phosphoricons.com), e.g. <Icon name="plus" />. */
@@ -220,6 +220,44 @@ export function Seg<T extends string>({
           {o.label}
         </label>
       ))}
+    </div>
+  );
+}
+
+/** A modal over a dimmed page. Click outside or press Escape to close. */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  className = "",
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const titleId = useId();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="dialog-backdrop z-40" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`dialog max-h-[calc(100vh-2rem)] overflow-y-auto ${className}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div id={titleId} className="dialog-title">
+          {title}
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

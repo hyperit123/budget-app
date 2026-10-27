@@ -17,7 +17,7 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth;
+        const net = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals + d.netWorth + d.fromSavings;
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
@@ -41,7 +41,9 @@ export default function DashboardPage() {
                 <p className="m-0 mt-2.5 max-w-[520px] text-[13px] text-n-400 [text-wrap:pretty] sm:mt-3 sm:text-sm">
                   {allowance.days} {allowance.days === 1 ? "day" : "days"} until {allowance.dateLabel}
                   {allowance.movedFrom && ` (pay day ${allowance.movedFrom} is a weekend)`}, based on{" "}
-                  {formatCurrency(net)} net available. Savings deposits reduce this; withdrawals add to it.
+                  {formatCurrency(net)} net available
+                  {d.fromSavings > 0 && ` (incl. ${formatCurrency(d.fromSavings)} from savings)`}. Savings deposits
+                  reduce this; withdrawals add to it.
                 </p>
               </div>
 
@@ -96,9 +98,13 @@ export default function DashboardPage() {
                 label="Net available"
                 value={formatCurrency(net)}
                 meta={
-                  d.savingsDeposits > 0
-                    ? `after ${formatCurrency(d.savingsDeposits)} moved to savings`
-                    : "income minus spending and savings"
+                  d.fromSavings > 0
+                    ? `incl. ${formatCurrency(d.fromSavings)} from savings${
+                        d.savingsDeposits > 0 ? ` · after ${formatCurrency(d.savingsDeposits)} moved in` : ""
+                      }`
+                    : d.savingsDeposits > 0
+                      ? `after ${formatCurrency(d.savingsDeposits)} moved to savings`
+                      : "income minus spending and savings"
                 }
                 accent
               />

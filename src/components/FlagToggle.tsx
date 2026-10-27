@@ -13,7 +13,7 @@ export default function FlagToggle({
   children,
 }: {
   accountId: number;
-  flag: "affordability_visible" | "include_in_net";
+  flag: "affordability_visible" | "include_in_net" | "add_to_net";
   initial: boolean;
   /** Told the new value straight away, so the card can show or hide what depends on it. */
   onChange?: (on: boolean) => void;

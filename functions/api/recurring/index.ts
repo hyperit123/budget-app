@@ -5,9 +5,9 @@ import {
 const FREQUENCIES = ["weekly", "monthly", "yearly"] as const;
 
 export const onRequestGet = authed(async ({ env }, userId) => {
-  const [items, categories, savings] = await Promise.all([
+  const [items, categories, savings, payday, changes, posts] = await Promise.all([
     env.DB.prepare(
-      `SELECT r.id, r.amount, r.description, r.type, r.frequency, r.next_due, r.active,
+      `SELECT r.id, r.amount, r.description, r.type, r.frequency, r.next_due, r.active, r.due_on_payday,
               r.savings_direction, c.name AS category_name, c.color AS category_color, s.name AS savings_name
          FROM recurring r
          LEFT JOIN categories c ON c.id = r.category_id
@@ -19,8 +19,39 @@ export const onRequestGet = authed(async ({ env }, userId) => {
       .all(),
     categoriesFor(env, userId),
     savingsNamesFor(env, userId),
+    env.DB.prepare("SELECT payday_of_month FROM app_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ payday_of_month: number }>(),
+    // Scheduled edits and the history of applied ones, newest first.
+    env.DB.prepare(
+      `SELECT id, recurring_id, effective_from, amount, description, due_day, old_amount, old_description, old_due_day, applied_at
+         FROM recurring_changes WHERE user_id = ? ORDER BY id DESC LIMIT 300`,
+    )
+      .bind(userId)
+      .all(),
+    // What became a transaction lately: shows as paid / logged within its pay period.
+    env.DB.prepare(
+      `SELECT p.id, p.recurring_id, p.occurrence, p.kind, p.charged_to, p.created_at,
+              t.amount, t.description, t.type, t.savings_account_id,
+              c.name AS category_name, c.color AS category_color, s.name AS savings_name
+         FROM recurring_posts p
+         JOIN transactions t ON t.id = p.transaction_id
+         LEFT JOIN categories c ON c.id = t.category_id
+         LEFT JOIN savings_accounts s ON s.id = t.savings_account_id
+        WHERE p.user_id = ? AND p.occurrence >= date('now', '-70 days')
+        ORDER BY p.occurrence DESC, p.id DESC`,
+    )
+      .bind(userId)
+      .all(),
   ]);
-  return json({ items: items.results ?? [], categories, savings });
+  return json({
+    items: items.results ?? [],
+    categories,
+    savings,
+    payday: payday?.payday_of_month ?? 12,
+    changes: changes.results ?? [],
+    posts: posts.results ?? [],
+  });
 });
 
 export const onRequestPost = authed(async ({ request, env }, userId) => {

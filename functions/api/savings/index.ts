@@ -5,7 +5,7 @@ const TYPES = ["emergency", "holiday", "home", "retirement", "general"] as const
 export const onRequestGet = authed(async ({ env }, userId) => {
   const { results } = await env.DB.prepare(
     `SELECT id, name, type, balance, target, monthly_contribution, interest_rate,
-            affordability_visible, include_in_net
+            affordability_visible, include_in_net, add_to_net, add_to_net_amount
        FROM savings_accounts WHERE user_id = ? ORDER BY type, name`,
   )
     .bind(userId)

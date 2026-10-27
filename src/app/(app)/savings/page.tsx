@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { del, post } from "@/lib/api";
+import { del, patch, post } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { SavingsAccount, SavingsType } from "@/lib/types";
@@ -164,6 +164,7 @@ const AccountCard = memo(function AccountCard({
   onDelete: (id: number) => void;
 }) {
   const [afford, setAfford] = useState(!!a.affordability_visible);
+  const [addToNet, setAddToNet] = useState(!!a.add_to_net);
   const months = monthsToTarget(a);
   const progress = a.target > 0 ? Math.min(100, (a.balance / a.target) * 100) : 0;
 
@@ -192,7 +193,13 @@ const AccountCard = memo(function AccountCard({
           <ProgressLine account={a} progress={progress} marks={afford} />
           <div className="mt-2 flex justify-between gap-2 text-xs text-n-500">
             <span>{progress.toFixed(0)}% funded</span>
-            <span>{months ? `about ${months} months to target` : "target reached"}</span>
+            <span>
+              {months
+                ? `about ${months} months to target`
+                : a.balance >= a.target
+                  ? "target reached"
+                  : "add a monthly saving to estimate"}
+            </span>
           </div>
         </div>
       )}
@@ -204,6 +211,10 @@ const AccountCard = memo(function AccountCard({
         <FlagToggle accountId={a.id} flag="include_in_net" initial={!!a.include_in_net}>
           Count toward net worth
         </FlagToggle>
+        <FlagToggle accountId={a.id} flag="add_to_net" initial={addToNet} onChange={setAddToNet}>
+          Add to net available
+        </FlagToggle>
+        {addToNet && <NetAmount account={a} />}
         <span className="sm:ml-auto">
           12-month forecast <span className="text-accent-300">{formatCurrency(project(a, 12))}</span>
         </span>
@@ -214,6 +225,42 @@ const AccountCard = memo(function AccountCard({
     </div>
   );
 });
+
+/** How much of the balance counts toward net available (and so the daily amount). */
+function NetAmount({ account: a }: { account: SavingsAccount }) {
+  const [amount, setAmount] = useState(a.add_to_net_amount ? String(a.add_to_net_amount) : "");
+
+  async function save(value: string) {
+    const n = Math.min(a.balance, Math.max(0, Number(value) || 0));
+    setAmount(value === "" ? "" : String(n));
+    try {
+      await patch(`${KEY}/${a.id}`, { add_to_net_amount: n });
+    } finally {
+      revalidate();
+    }
+  }
+
+  return (
+    <span className="flex items-center gap-1.5 pl-7 sm:pl-0">
+      <input
+        className="input !min-h-[30px] w-24 !px-2 !py-[3px] !text-[13px]"
+        type="number"
+        min="0"
+        max={a.balance}
+        value={amount}
+        placeholder="0"
+        aria-label={`Amount of ${a.name} to add to net available`}
+        onChange={(e) => setAmount(e.target.value)}
+        onBlur={(e) => void save(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+      <span className="text-xs text-n-500">of {formatCurrency(a.balance)}</span>
+      <button type="button" className="btn btn-ghost !text-xs" onClick={() => void save(String(a.balance))}>
+        All
+      </button>
+    </span>
+  );
+}
 
 /** The progress line, with the affordability marks (1k, 5k, ...) sitting on it. */
 function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount; progress: number; marks: boolean }) {

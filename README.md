@@ -89,6 +89,19 @@ project (remove it from the old Worker first). `wrangler.toml` supplies the D1 b
 - `functions/api/*` - one file per endpoint. Every handler is wrapped in `authed(...)` and filters
   its queries by the signed-in user's id.
 
+## Recurring: pay periods, paying early and edits
+
+A *pay period* runs from one pay day to the next (a pay day on a weekend moves to the Friday before),
+not by calendar month. The Recurring page shows what is due before the next pay day, lets you pay a bill
+early (it logs today's transaction, skips the automatic post, and can be undone), and lets you edit an item
+now or from the next pay period, with a history of changes. Savings accounts can also add part of their
+balance to net available. All of this needs the one-time migration:
+
+```bash
+npm run db:migrate:local-recurring-edits    # local dev database
+npm run db:migrate:remote-recurring-edits   # production database
+```
+
 ## 6. Savings accounts
 
 Open `/savings` to create emergency, holiday, home deposit, retirement, or

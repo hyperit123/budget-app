@@ -1,14 +1,38 @@
 "use client";
 
 import { memo, useState } from "react";
-import { del, patch, post } from "@/lib/api";
-import { formatCurrency, formatDate, todayLocal } from "@/lib/format";
+import { del, patch, post, put } from "@/lib/api";
+import {
+  formatCurrency,
+  formatDate,
+  formatDayMonth,
+  formatWeekday,
+  nominalDate,
+  ordinal,
+  payPeriod,
+  todayLocal,
+  type PayPeriod,
+} from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks";
 import { revalidate, setData, useApi } from "@/lib/store";
-import type { Category, RecurringData, RecurringItem, SavingsOption } from "@/lib/types";
-import { Dot, Empty, Field, Form, Loaded, Note, PageHeader, SectionHead, Seg, SubmitButton, TextButton } from "@/components/ui";
+import type { Category, RecurringChange, RecurringData, RecurringItem, RecurringPost, SavingsOption } from "@/lib/types";
+import { currentDay, EditDialog, PayDialog, verbFor } from "@/components/RecurringDialogs";
+import {
+  Dot,
+  Empty,
+  Field,
+  Form,
+  Icon,
+  Loaded,
+  PageHeader,
+  SectionHead,
+  Seg,
+  SubmitButton,
+  TextButton,
+} from "@/components/ui";
 
 const KEY = "/api/recurring";
+const DAY = 86_400_000;
 
 export default function RecurringPage() {
   const state = useApi<RecurringData>(KEY);
@@ -21,13 +45,333 @@ export default function RecurringPage() {
             title="Recurring"
             subtitle="Each item auto-logs as a transaction on its due date, and catches up if you haven't opened the app."
           />
-          <AddForm categories={d.categories} savings={d.savings} />
-          <RecurringList items={d.items} />
+          <RecurringView data={d} />
         </div>
       )}
     </Loaded>
   );
 }
+
+// ---------------------------------------------------------------------------
+// One row of the lists below, whichever list it belongs to
+// ---------------------------------------------------------------------------
+
+type Status = "due" | "paid" | "logged";
+
+interface NowRow {
+  key: string;
+  item: RecurringItem;
+  /** ISO date of the occurrence. */
+  occurrence: string;
+  status: Status;
+  post?: RecurringPost;
+}
+
+const isoOf = (d: Date) => todayLocal(d);
+const dateOf = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+const signed = (item: { type: string; amount: number }) =>
+  `${item.type === "income" ? "+" : "−"}${formatCurrency(item.amount)}`;
+const target = (r: RecurringItem) => r.savings_name ?? r.category_name ?? "—";
+const dotColor = (r: RecurringItem) => (r.savings_name ? "var(--color-accent)" : r.category_color);
+
+function schedule(r: RecurringItem) {
+  const next = formatDayMonth(dateOf(r.next_due));
+  if (r.frequency === "yearly") return `yearly · next ${next}`;
+  if (r.frequency === "weekly") return `weekly · next ${next}`;
+  return `monthly ${r.due_on_payday ? "on pay day" : `on the ${ordinal(currentDay(r) ?? 1)}`} · next ${next}`;
+}
+
+function RecurringView({ data: d }: { data: RecurringData }) {
+  const wide = useMediaQuery("(min-width: 640px)");
+  const period = payPeriod(d.payday);
+  const [paying, setPaying] = useState<NowRow | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+
+  const start = isoOf(period.start);
+  const end = isoOf(period.end);
+  const byId = new Map(d.items.map((r) => [r.id, r]));
+  const pendingOf = (id: number) => d.changes.find((c) => c.recurring_id === id && c.applied_at === null);
+
+  // This pay period: everything due before the next pay day, plus what already became a transaction in it.
+  const now: NowRow[] = [];
+  const later: RecurringItem[] = [];
+  for (const r of d.items) {
+    if (r.active && r.next_due < end) now.push({ key: `due-${r.id}`, item: r, occurrence: r.next_due, status: "due" });
+    else later.push(r);
+  }
+  for (const p of d.posts) {
+    const item = byId.get(p.recurring_id);
+    if (!item || p.occurrence < start || p.occurrence >= end) continue;
+    now.push({ key: `post-${p.id}`, item, occurrence: p.occurrence, status: p.kind === "early" ? "paid" : "logged", post: p });
+  }
+  now.sort((a, b) => a.occurrence.localeCompare(b.occurrence));
+  later.sort((a, b) => a.next_due.localeCompare(b.next_due));
+
+  let committed = 0;
+  let settled = 0;
+  let elsewhere = 0;
+  for (const row of now) {
+    const amount = row.post?.amount ?? row.item.amount;
+    if ((row.post?.type ?? row.item.type) === "income") continue;
+    committed += amount;
+    if (row.status !== "due") settled += amount;
+    if (row.post && row.post.kind === "early" && row.post.charged_to !== 0) elsewhere += amount;
+  }
+
+  const editingItem = editing === null ? null : byId.get(editing);
+  const changesFor = (id: number) => d.changes.filter((c) => c.recurring_id === id);
+
+  async function remove(id: number) {
+    setData<RecurringData>(KEY, (cur) => ({ ...cur, items: cur.items.filter((r) => r.id !== id) }));
+    try {
+      await del(`${KEY}/${id}`);
+    } finally {
+      revalidate();
+    }
+  }
+
+  async function toggle(id: number, active: boolean) {
+    setData<RecurringData>(KEY, (cur) => ({
+      ...cur,
+      items: cur.items.map((r) => (r.id === id ? { ...r, active: active ? 1 : 0 } : r)),
+    }));
+    try {
+      await patch(`${KEY}/${id}`, { active });
+    } finally {
+      revalidate();
+    }
+  }
+
+  async function undo(postId: number) {
+    try {
+      await del(`${KEY}/pay`, { post_id: postId });
+    } finally {
+      revalidate();
+    }
+  }
+
+  const listProps = { period, payday: d.payday, wide, pendingOf, onPay: setPaying, onEdit: (r: RecurringItem) => setEditing(r.id) };
+
+  return (
+    <>
+      <PeriodCard period={period} payday={d.payday} committed={committed} settled={settled} elsewhere={elsewhere} />
+      <AddForm categories={d.categories} savings={d.savings} />
+
+      {d.items.length === 0 && now.length === 0 ? (
+        <Empty>No recurring items yet.</Empty>
+      ) : (
+        <>
+          <section>
+            <SectionHead title="Due this pay period" hint={`${now.length} ${now.length === 1 ? "item" : "items"}`} />
+            {now.length === 0 ? (
+              <Empty>Nothing else is due before pay day.</Empty>
+            ) : wide ? (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th className="w-[170px]">Category / account</th>
+                    <th className="w-[120px]">Due</th>
+                    <th className="w-[120px] text-right">Amount</th>
+                    <th className="w-[270px] text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {now.map((row) => (
+                    <NowTableRow key={row.key} row={row} {...listProps} onUndo={undo} />
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div>
+                {now.map((row) => (
+                  <NowCard key={row.key} row={row} {...listProps} onUndo={undo} />
+                ))}
+              </div>
+            )}
+            <p className="m-0 mt-2.5 text-xs text-n-500 [text-wrap:pretty]">
+              Paying early logs the transaction today, charged to the pay you pick, and skips the automatic post on its
+              due date. The period runs from one pay day to the next; a pay day on a weekend moves to the Friday before.
+            </p>
+          </section>
+
+          {later.length > 0 && (
+            <section>
+              <SectionHead title="Next period or later" hint={`${later.length} ${later.length === 1 ? "item" : "items"}`} />
+              {wide ? (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Description</th>
+                      <th className="w-[170px]">Category / account</th>
+                      <th className="w-[200px]">Schedule</th>
+                      <th className="w-[120px] text-right">Amount</th>
+                      <th className="w-[190px]"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {later.map((r) => (
+                      <LaterTableRow key={r.id} item={r} pending={pendingOf(r.id)} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div>
+                  {later.map((r) => (
+                    <LaterCard key={r.id} item={r} pending={pendingOf(r.id)} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {paying && (
+        <PayDialog
+          item={paying.item}
+          dueLabel={formatWeekday(dateOf(paying.occurrence))}
+          period={period}
+          payday={d.payday}
+          onClose={() => setPaying(null)}
+        />
+      )}
+      {editingItem && (
+        <EditDialog
+          key={editingItem.id}
+          item={editingItem}
+          changes={changesFor(editingItem.id)}
+          period={period}
+          payday={d.payday}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The period card: where we are between two pay days, and what is committed
+// ---------------------------------------------------------------------------
+
+function PeriodCard({
+  period,
+  payday,
+  committed,
+  settled,
+  elsewhere,
+}: {
+  period: PayPeriod;
+  payday: number;
+  committed: number;
+  settled: number;
+  elsewhere: number;
+}) {
+  const today = new Date();
+  const length = Math.max(1, Math.round((period.end.getTime() - period.start.getTime()) / DAY));
+  const dayNumber = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - period.start.getTime()) / DAY) + 1;
+  const daysLeft = Math.max(1, Math.ceil((period.end.getTime() - today.getTime()) / DAY));
+  const percent = ((dayNumber - 1) / length) * 100;
+
+  const movedStart = nominalDate(period.start, payday);
+  const movedEnd = nominalDate(period.end, payday);
+  const moves = [
+    movedStart && `pay day ${formatWeekday(movedStart)} falls on a weekend, so this period started ${formatWeekday(period.start)}`,
+    movedEnd && `pay day ${formatWeekday(movedEnd)} falls on a weekend, so it ends ${formatWeekday(period.end)}`,
+  ].filter(Boolean);
+
+  const summary = [
+    { label: "Bills & transfers this period", value: committed, tone: "" },
+    { label: "Paid or logged", value: settled, tone: "text-accent-300" },
+    { label: "Still due before pay day", value: committed - settled, tone: "" },
+    { label: "Charged to another pay", value: elsewhere, tone: "text-n-400" },
+  ];
+
+  return (
+    <div className="card elev-sm gap-4 px-4 py-[18px] sm:px-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+        <div className="sm:mr-auto">
+          <div className="card-kicker">This pay period</div>
+          <div className="mt-1 text-2xl font-medium tracking-[-0.02em]">
+            {formatWeekday(period.start)} – {formatWeekday(period.end)}
+          </div>
+          <div className="mt-1 text-[13px] text-n-400">
+            Day {dayNumber} of {length} · next pay day in {daysLeft} {daysLeft === 1 ? "day" : "days"}
+          </div>
+          {moves.length > 0 && (
+            <div className="mt-1.5 flex items-start gap-1.5 text-xs text-accent-300">
+              <Icon name="calendar-x" className="mt-0.5" />
+              {moves.join(" · ")}
+            </div>
+          )}
+        </div>
+        <PaydayForm payday={payday} />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="relative h-0.5 bg-gradient-to-r from-n-800 from-80% to-transparent">
+          <div className="absolute left-0 top-0 h-0.5 bg-accent" style={{ width: `${percent}%` }} />
+          <div
+            className="absolute -top-1 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-accent"
+            style={{ left: `${percent}%`, boxShadow: "0 0 12px var(--color-accent)" }}
+          />
+        </div>
+        <div className="flex justify-between text-xs text-n-500">
+          <span>{formatWeekday(period.start)}</span>
+          <span>{formatWeekday(period.end)}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
+        {summary.map((s) => (
+          <div key={s.label} className="min-w-0">
+            <div className="text-xs text-n-500">{s.label}</div>
+            <div className={`mt-0.5 text-2xl font-medium tracking-[-0.02em] ${s.tone}`}>{formatCurrency(s.value)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PaydayForm({ payday }: { payday: number }) {
+  return (
+    <Form
+      keepValues
+      className="flex items-center gap-2"
+      onSubmit={async (v) => {
+        const saved = await put<{ payday_of_month: number }>("/api/settings", v);
+        setData<RecurringData>(KEY, (cur) => ({ ...cur, payday: saved.payday_of_month }));
+        revalidate();
+      }}
+    >
+      <label htmlFor="recurring_payday" className="mr-auto text-xs text-n-500">
+        Pay day of month
+      </label>
+      <input
+        id="recurring_payday"
+        name="payday_of_month"
+        type="number"
+        min="1"
+        max="28"
+        defaultValue={payday}
+        key={payday}
+        className="input !min-h-8 w-16 !px-2 !py-1"
+      />
+      <SubmitButton variant="secondary" className="!min-h-8 !px-3">
+        Save
+      </SubmitButton>
+    </Form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add form
+// ---------------------------------------------------------------------------
 
 const KINDS = [
   { value: "regular", label: "Bill or income", icon: "receipt" },
@@ -37,8 +381,8 @@ const KINDS = [
 type Kind = (typeof KINDS)[number]["value"];
 
 const HINTS: Record<Kind, string> = {
-  regular: "Posts a transaction each time it is due.",
-  savings: "Moves money in or out of a savings account each time it is due.",
+  regular: "Auto-logs as a transaction each time it's due.",
+  savings: "Auto-moves money in or out of a savings account.",
 };
 
 function AddForm({ categories, savings }: { categories: Category[]; savings: SavingsOption[] }) {
@@ -125,95 +469,169 @@ function AddForm({ categories, savings }: { categories: Category[]; savings: Sav
   );
 }
 
-const signed = (r: RecurringItem) => `${r.type === "income" ? "+" : "−"}${formatCurrency(r.amount)}`;
-const target = (r: RecurringItem) =>
-  r.savings_name ? `${r.savings_direction === "withdraw" ? "From" : "To"} ${r.savings_name}` : (r.category_name ?? "—");
-const schedule = (r: RecurringItem) => `${r.frequency} · next ${formatDate(r.next_due)}`;
+// ---------------------------------------------------------------------------
+// Due this pay period
+// ---------------------------------------------------------------------------
 
-function RecurringList({ items }: { items: RecurringItem[] }) {
-  // Only one of the two layouts is ever in the DOM.
-  const wide = useMediaQuery("(min-width: 640px)");
+interface ListProps {
+  period: PayPeriod;
+  payday: number;
+  wide: boolean;
+  pendingOf: (id: number) => RecurringChange | undefined;
+  onPay: (row: NowRow) => void;
+  onEdit: (item: RecurringItem) => void;
+  onUndo: (postId: number) => void;
+}
 
-  async function remove(id: number) {
-    setData<RecurringData>(KEY, (d) => ({ ...d, items: d.items.filter((r) => r.id !== id) }));
-    try {
-      await del(`${KEY}/${id}`);
-    } finally {
-      revalidate();
-    }
-  }
+/** "Paid 27 Oct · this pay" / "Paid 27 Oct · November pay". */
+function paidLabel(post: RecurringPost, period: PayPeriod, payday: number) {
+  const paid = formatDate(post.created_at);
+  if (post.charged_to === 0) return `Paid ${paid} · this pay`;
+  const month = new Date(period.y, period.m - 1 + post.charged_to, 1).toLocaleDateString("en-GB", { month: "long" });
+  return `Paid ${paid} · ${month} pay`;
+}
 
-  async function toggle(id: number, active: boolean) {
-    setData<RecurringData>(KEY, (d) => ({
-      ...d,
-      items: d.items.map((r) => (r.id === id ? { ...r, active: active ? 1 : 0 } : r)),
-    }));
-    try {
-      await patch(`${KEY}/${id}`, { active });
-    } finally {
-      revalidate();
-    }
-  }
-
-  if (items.length === 0) return <Empty>No recurring items yet.</Empty>;
-
+function PendingTag({ change }: { change: RecurringChange }) {
   return (
-    <section>
-      <SectionHead title="Scheduled" hint={`${items.length} ${items.length === 1 ? "item" : "items"}`} />
-      {wide ? (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Description</th>
-              <th className="w-[170px]">Category / account</th>
-              <th className="w-[200px]">Schedule</th>
-              <th className="w-[120px] text-right">Amount</th>
-              <th className="w-[170px]"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r) => (
-              <RecurringRow key={r.id} item={r} onDelete={remove} onToggle={toggle} />
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <div>
-          {items.map((r) => (
-            <RecurringCard key={r.id} item={r} onDelete={remove} onToggle={toggle} />
-          ))}
-        </div>
-      )}
-      <Note className="mt-3">Pausing keeps an item but stops it from posting. Resume it to pick up from its next due date.</Note>
-    </section>
+    <span className="tag tag-outline">
+      <Icon name="clock-clockwise" className="mr-1" />
+      {formatCurrency(change.amount)} from {formatDate(change.effective_from)}
+    </span>
   );
 }
 
-interface RowProps {
-  item: RecurringItem;
-  onDelete: (id: number) => void;
-  onToggle: (id: number, active: boolean) => void;
+/** Pay / Paid + Undo / Logged, then edit. */
+function RowStatus({ row, period, payday, pending, onPay, onEdit, onUndo }: ListProps & { row: NowRow; pending?: RecurringChange }) {
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      {row.status === "due" && (
+        <button type="button" className="btn btn-primary !px-2.5 !py-1 text-[13px]" onClick={() => onPay(row)}>
+          <Icon name="check" />
+          {verbFor(row.item) === "Pay" ? "Pay now" : "Transfer now"}
+        </button>
+      )}
+      {row.status === "paid" && row.post && (
+        <>
+          <span className="tag tag-accent">
+            <Icon name="check" className="mr-1" />
+            {paidLabel(row.post, period, payday)}
+          </span>
+          <button type="button" className="btn btn-ghost !text-xs !text-n-500" onClick={() => onUndo(row.post!.id)}>
+            Undo
+          </button>
+        </>
+      )}
+      {row.status === "logged" && <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>}
+      <TextButton icon="pencil-simple" label="Edit" onClick={() => onEdit(row.item)} />
+    </span>
+  );
 }
 
-const RecurringRow = memo(function RecurringRow({ item: r, onDelete, onToggle }: RowProps) {
+const NowTableRow = memo(function NowTableRow(props: ListProps & { row: NowRow }) {
+  const { row, pendingOf } = props;
+  const r = row.item;
+  const pending = row.status === "due" ? pendingOf(r.id) : undefined;
+  const shown = row.post ?? r;
   return (
-    <tr className={r.active ? "" : "opacity-60"}>
+    <tr>
       <td>
         <span className="flex flex-wrap items-center gap-2.5">
-          {r.description || "—"}
-          {!r.active && <span className="tag tag-neutral">paused</span>}
+          {shown.description || "—"}
+          {pending && <PendingTag change={pending} />}
         </span>
       </td>
       <td>
         <span className="flex items-center gap-[7px] text-[13px] text-n-300">
-          <Dot color={r.savings_name ? "var(--color-accent)" : r.category_color} />
+          <Dot color={dotColor(r)} />
           {target(r)}
         </span>
       </td>
-      <td className="text-[13px] capitalize text-n-400">{schedule(r)}</td>
+      <td className="text-[13px] text-n-400">{formatWeekday(dateOf(row.occurrence))}</td>
+      <td className={`text-right tabular-nums ${shown.type === "income" ? "text-accent-300" : ""}`}>{signed(shown)}</td>
+      <td className="text-right">
+        <RowStatus {...props} pending={pending} />
+      </td>
+    </tr>
+  );
+});
+
+const NowCard = memo(function NowCard(props: ListProps & { row: NowRow }) {
+  const { row, pendingOf, onEdit } = props;
+  const r = row.item;
+  const pending = row.status === "due" ? pendingOf(r.id) : undefined;
+  const shown = row.post ?? r;
+  return (
+    <div className="rule-bottom py-2">
+      <div className="flex min-h-12 items-center gap-3">
+        <button type="button" onClick={() => onEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
+          <Dot color={dotColor(r)} className="!h-2 !w-2" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[15px]">{shown.description || target(r)}</span>
+            <span className="truncate text-xs text-n-500">
+              {formatWeekday(dateOf(row.occurrence))} · {target(r)}
+            </span>
+          </span>
+        </button>
+        <span className={`text-[15px] tabular-nums ${shown.type === "income" ? "text-accent-300" : ""}`}>{signed(shown)}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-5">
+        {pending && <PendingTag change={pending} />}
+        {row.status === "due" && (
+          <button type="button" className="btn btn-primary !py-1 text-[13px]" onClick={() => props.onPay(row)}>
+            <Icon name="check" />
+            {verbFor(r) === "Pay" ? "Pay now" : "Transfer now"}
+          </button>
+        )}
+        {row.status === "paid" && row.post && (
+          <>
+            <span className="tag tag-accent">
+              <Icon name="check" className="mr-1" />
+              {paidLabel(row.post, props.period, props.payday)}
+            </span>
+            <button type="button" className="btn btn-ghost !text-xs !text-n-500" onClick={() => props.onUndo(row.post!.id)}>
+              Undo
+            </button>
+          </>
+        )}
+        {row.status === "logged" && <span className="tag tag-neutral">Logged {formatDayMonth(dateOf(row.occurrence))}</span>}
+      </div>
+    </div>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Next period or later
+// ---------------------------------------------------------------------------
+
+interface LaterProps {
+  item: RecurringItem;
+  pending?: RecurringChange;
+  onEdit: (item: RecurringItem) => void;
+  onToggle: (id: number, active: boolean) => void;
+  onDelete: (id: number) => void;
+}
+
+const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onEdit, onToggle, onDelete }: LaterProps) {
+  return (
+    <tr className={r.active ? "" : "opacity-50"}>
+      <td>
+        <span className="flex flex-wrap items-center gap-2.5">
+          {r.description || "—"}
+          {!r.active && <span className="tag tag-neutral">paused</span>}
+          {pending && <PendingTag change={pending} />}
+        </span>
+      </td>
+      <td>
+        <span className="flex items-center gap-[7px] text-[13px] text-n-300">
+          <Dot color={dotColor(r)} />
+          {target(r)}
+        </span>
+      </td>
+      <td className="text-[13px] text-n-400">{schedule(r)}</td>
       <td className={`text-right tabular-nums ${r.type === "income" ? "text-accent-300" : ""}`}>{signed(r)}</td>
       <td className="text-right">
         <span className="inline-flex gap-0.5">
+          <TextButton icon="pencil-simple" label="Edit" onClick={() => onEdit(r)} />
           <TextButton icon={r.active ? "pause" : "play"} onClick={() => onToggle(r.id, !r.active)}>
             {r.active ? "Pause" : "Resume"}
           </TextButton>
@@ -224,25 +642,23 @@ const RecurringRow = memo(function RecurringRow({ item: r, onDelete, onToggle }:
   );
 });
 
-const RecurringCard = memo(function RecurringCard({ item: r, onDelete, onToggle }: RowProps) {
+const LaterCard = memo(function LaterCard({ item: r, pending, onEdit, onToggle, onDelete }: LaterProps) {
   return (
-    <div className={`rule-bottom flex min-h-14 items-center gap-3 py-1.5 ${r.active ? "" : "opacity-60"}`}>
-      <Dot color={r.savings_name ? "var(--color-accent)" : r.category_color} className="!h-2 !w-2" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px]">
-          {r.description || target(r)}
-          {!r.active && <span className="tag tag-neutral ml-2">paused</span>}
+    <div className={`rule-bottom flex min-h-14 items-center gap-3 py-1.5 ${r.active ? "" : "opacity-50"}`}>
+      <button type="button" onClick={() => onEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
+        <Dot color={dotColor(r)} className="!h-2 !w-2" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px]">
+            {r.description || target(r)}
+            {pending && <span className="ml-2 text-xs text-accent-300">→ {formatCurrency(pending.amount)}</span>}
+          </span>
+          <span className="truncate text-xs text-n-500">
+            {r.active ? "" : "Paused · "}next {formatDayMonth(dateOf(r.next_due))} · {target(r)}
+          </span>
         </span>
-        <span className="truncate text-xs capitalize text-n-500">
-          {schedule(r)} · {target(r)}
-        </span>
-      </span>
+      </button>
       <span className={`text-[15px] tabular-nums ${r.type === "income" ? "text-accent-300" : ""}`}>{signed(r)}</span>
-      <TextButton
-        icon={r.active ? "pause" : "play"}
-        label={r.active ? "Pause" : "Resume"}
-        onClick={() => onToggle(r.id, !r.active)}
-      />
+      <TextButton icon={r.active ? "pause" : "play"} label={r.active ? "Pause" : "Resume"} onClick={() => onToggle(r.id, !r.active)} />
       <TextButton tone="danger" icon="trash" label="Delete" onClick={() => onDelete(r.id)} />
     </div>
   );

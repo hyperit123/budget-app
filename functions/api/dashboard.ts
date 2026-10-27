@@ -25,7 +25,7 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
       .bind(userId, monthStart)
       .all<Total>();
 
-  const [spending, savingsMoves, byCategory, monthly, net, payday] = await Promise.all([
+  const [spending, savingsMoves, byCategory, monthly, net, fromSavings, payday] = await Promise.all([
     totals(false),
     totals(true),
     DB.prepare(
@@ -51,6 +51,13 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
     )
       .bind(userId)
       .first<{ total: number }>(),
+    // The slice of each balance the user chose to count toward net available.
+    DB.prepare(
+      `SELECT COALESCE(SUM(MIN(balance, add_to_net_amount)), 0) AS total
+         FROM savings_accounts WHERE user_id = ? AND add_to_net = 1`,
+    )
+      .bind(userId)
+      .first<{ total: number }>(),
     DB.prepare("SELECT payday_of_month FROM app_settings WHERE user_id = ?")
       .bind(userId)
       .first<{ payday_of_month: number }>(),
@@ -65,6 +72,7 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
     savingsDeposits: sum(savingsMoves.results, "expense"),
     savingsWithdrawals: sum(savingsMoves.results, "income"),
     netWorth: net?.total ?? 0,
+    fromSavings: fromSavings?.total ?? 0,
     payday: payday?.payday_of_month ?? 12,
     byCategory: byCategory.results ?? [],
     monthly: monthly.results ?? [],

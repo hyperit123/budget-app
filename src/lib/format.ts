@@ -56,41 +56,82 @@ export function formatDay(date: string) {
   return new Date(year, month - 1, day).toLocaleDateString("en-GB", SHORT_DATE);
 }
 
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+export interface PayPeriod {
+  /** The pay date that opened this period. */
+  start: Date;
+  /** The next pay date, when the period ends. */
+  end: Date;
+  /** Year and month index (may run past 11) of `end`: the anchor for the periods around this one. */
+  y: number;
+  m: number;
+}
+
+/**
+ * The pay period we are in: from one pay date up to the next, not calendar months.
+ * Moving a weekend pay day back to Friday can pull a pay date into the previous
+ * month, so keep stepping until the end is in the future.
+ */
+export function payPeriod(payday: number, now = new Date()): PayPeriod {
+  const today = startOfDay(now);
+  const y = now.getFullYear();
+  let m = now.getMonth();
+  let end = payDateFor(y, m, payday);
+  while (end <= today) end = payDateFor(y, ++m, payday);
+  return { start: payDateFor(y, m - 1, payday), end, y, m };
+}
+
+/** The period `k` periods after (or before, when negative) the current one, with the month its pay is named after. */
+export function periodAt<K extends number>(per: PayPeriod, payday: number, k: K) {
+  return {
+    k,
+    start: payDateFor(per.y, per.m - 1 + k, payday),
+    end: payDateFor(per.y, per.m + k, payday),
+    month: new Date(per.y, per.m - 1 + k, 1).toLocaleDateString("en-GB", { month: "long" }),
+  };
+}
+
+/** "Fri 20 Nov". */
+export const formatWeekday = (d: Date) => d.toLocaleDateString("en-GB", SHORT_DATE);
+/** "20 Nov". */
+export const formatDayMonth = (d: Date) => d.toLocaleDateString("en-GB", DAY_MONTH);
+
+/** 1 -> "1st", 22 -> "22nd". */
+export const ordinal = (n: number) =>
+  n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
+
 /** What you can spend per day until the next pay day, plus where today sits in the pay period. */
 export function dailyAllowance(net: number, payday: number, now = new Date()) {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = startOfDay(now);
+  const period = payPeriod(payday, now);
+  const { start: periodStart, end: target } = period;
 
-  // Next pay date after today. Moving a weekend pay day back to Friday can pull
-  // it into the previous month, so keep stepping until it is in the future.
-  let month = now.getMonth();
-  let target = payDateFor(now.getFullYear(), month, payday);
-  while (target <= start) target = payDateFor(now.getFullYear(), ++month, payday);
-
-  // The pay date before it opens the period we are in.
-  const periodStart = payDateFor(now.getFullYear(), month - 1, payday);
-
-  const days = Math.max(1, Math.ceil((target.getTime() - start.getTime()) / DAY));
+  const days = Math.max(1, Math.ceil((target.getTime() - today.getTime()) / DAY));
   const length = Math.max(1, Math.round((target.getTime() - periodStart.getTime()) / DAY));
-  const elapsed = Math.min(length, Math.max(0, Math.round((start.getTime() - periodStart.getTime()) / DAY)));
+  const elapsed = Math.min(length, Math.max(0, Math.round((today.getTime() - periodStart.getTime()) / DAY)));
 
   return {
     amount: net / days,
     days,
-    dateLabel: target.toLocaleDateString("en-GB", SHORT_DATE),
+    dateLabel: formatWeekday(target),
     /** Set when the pay day lands on a weekend, so the date shown is the Friday before it. */
-    movedFrom: nominalDate(target, payday)?.toLocaleDateString("en-GB", SHORT_DATE) ?? null,
+    movedFrom: nominalDate(target, payday) ? formatWeekday(nominalDate(target, payday)!) : null,
+    period,
     /** The pay period as a line: where it starts and ends, and how far along today is (0-100). */
     cycle: {
-      startLabel: periodStart.toLocaleDateString("en-GB", DAY_MONTH),
-      endLabel: target.toLocaleDateString("en-GB", DAY_MONTH),
+      startLabel: formatDayMonth(periodStart),
+      endLabel: formatDayMonth(target),
       dayLabel: `Day ${Math.min(length, elapsed + 1)} of ${length}`,
       percent: (elapsed / length) * 100,
+      length,
+      dayNumber: Math.min(length, elapsed + 1),
     },
   };
 }
 
 /** The weekend date a moved pay date came from, or null when it was not moved. */
-function nominalDate(target: Date, payday: number) {
+export function nominalDate(target: Date, payday: number) {
   // The pay date is the pay day itself, or 1-2 days before it.
   for (let ahead = 1; ahead <= 2; ahead++) {
     const candidate = new Date(target.getFullYear(), target.getMonth(), target.getDate() + ahead);
