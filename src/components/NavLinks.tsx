@@ -81,7 +81,7 @@ export function MoreTabs() {
   ];
 
   return (
-    <div className="flex gap-1 rounded-lg bg-n-900 p-1 sm:hidden">
+    <div className="seg flex sm:hidden">
       {items.map(({ href, label }) => {
         const active = isActive(pathname, href);
         return (
@@ -89,9 +89,7 @@ export function MoreTabs() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-10 flex-1 items-center justify-center rounded-[5px] text-sm no-underline ${
-              active ? "bg-surface text-accent shadow-[var(--shadow-sm)]" : "text-n-400"
-            }`}
+            className={`seg-opt min-h-10 flex-1 !text-sm no-underline ${active ? "" : "text-n-400"}`}
           >
             {label}
           </Link>
