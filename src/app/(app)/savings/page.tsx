@@ -262,7 +262,10 @@ function NetAmount({ account: a }: { account: SavingsAccount }) {
   );
 }
 
-/** The progress line, with the affordability marks (1k, 5k, ...) sitting on it. */
+/**
+ * The progress line. With affordability checks on it is split into steps at the marks (1k, 5k, ...):
+ * each step fills in turn and the glow sits at the leading edge. Off, it is one plain bar.
+ */
 function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount; progress: number; marks: boolean }) {
   const list = (!MARKS.includes(a.target) ? [...MARKS, a.target].sort((x, y) => x - y) : MARKS).filter(
     (m) => m <= a.target,
@@ -271,6 +274,13 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
   // Labelling every tick would crowd a small card: name the last one reached, the next one and the target.
   const lastReached = [...list].reverse().find((m) => m <= a.balance);
   const labelled = list.filter((m) => m === next || m === lastReached || m === list[list.length - 1]);
+  const steps = list.map((end, i) => {
+    const start = i === 0 ? 0 : list[i - 1];
+    return { start, end, fill: Math.min(1, Math.max(0, (a.balance - start) / (end - start))) };
+  });
+  // The step the glow sits on: the one being filled, or the last once the target is reached.
+  const leading = steps.findIndex((st) => st.fill < 1);
+  const glowAt = leading === -1 ? steps.length - 1 : leading;
 
   return (
     <>
@@ -280,17 +290,29 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
         aria-valuenow={Math.round(progress)}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="relative h-1 rounded-sm bg-n-900"
+        className={marks ? "flex gap-[3px]" : "relative h-1 rounded-sm bg-n-900"}
       >
-        <div className="absolute inset-y-0 left-0 rounded-sm bg-accent" style={{ width: `${progress}%` }} />
-        {marks &&
-          list.map((m) => (
+        {marks ? (
+          steps.map((st, i) => (
             <div
-              key={m}
-              className="absolute -top-[5px] h-3.5 w-0.5 -translate-x-1/2 rounded-[1px]"
-              style={{ left: `${(m / a.target) * 100}%`, background: markColor(a, m, next) }}
-            />
-          ))}
+              key={st.end}
+              className="relative h-[5px] min-w-0 rounded-sm bg-n-800"
+              style={{ flex: `${st.end - st.start} 1 0` }}
+            >
+              {st.fill > 0 && (
+                <div
+                  className="absolute inset-y-0 left-0 rounded-sm bg-accent"
+                  style={{
+                    width: `${st.fill * 100}%`,
+                    boxShadow: i === glowAt ? "0 0 12px var(--color-accent)" : undefined,
+                  }}
+                />
+              )}
+            </div>
+          ))
+        ) : (
+          <div className="absolute inset-y-0 left-0 rounded-sm bg-accent" style={{ width: `${progress}%` }} />
+        )}
       </div>
       {marks && (
         <div className="relative mt-2 h-[30px]">
