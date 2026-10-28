@@ -293,7 +293,7 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
         aria-valuenow={Math.round(progress)}
         aria-valuemin={0}
         aria-valuemax={100}
-        className={marks ? "flex gap-[3px]" : "relative h-1 rounded-sm bg-n-900"}
+        className={marks ? "relative flex gap-[3px]" : "relative h-1 rounded-sm bg-n-900"}
       >
         {marks ? (
           steps.map((st, i) => (
@@ -316,6 +316,14 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
         ) : (
           <div className="absolute inset-y-0 left-0 rounded-sm bg-accent" style={{ width: `${progress}%` }} />
         )}
+        {marks &&
+          list.map((m) => (
+            <div
+              key={m}
+              className="pointer-events-none absolute -top-[5px] h-3.5 w-0.5 -translate-x-1/2 rounded-[1px]"
+              style={{ left: `${(m / top) * 100}%`, background: markColor(a, m, next) }}
+            />
+          ))}
       </div>
       {marks && (
         <div className="relative mt-2 h-[30px]">
