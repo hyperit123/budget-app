@@ -12,12 +12,13 @@ const setTheme = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="d
 export const metadata: Metadata = {
   title: "Budget",
   description: "Personal budget tracker",
-  // The tab icon follows the system light/dark setting; the home-screen icon is src/app/apple-icon.png.
+  // The tab icon follows the system light/dark setting; the iPhone home-screen icon is src/app/apple-icon.png.
   icons: {
     icon: [
       { url: "/icons/icon-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
       { url: "/icons/icon-dark.svg", type: "image/svg+xml", media: "(prefers-color-scheme: dark)" },
     ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
   // Opens like an app, with its own name, when added to an iPhone's home screen.
   appleWebApp: { capable: true, title: "Budget", statusBarStyle: "default" },
