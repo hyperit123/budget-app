@@ -36,12 +36,14 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
     )
       .bind(userId, monthStart)
       .all(),
+    // Same rule as the cards above: savings deposits and withdrawals are not income or spending.
+    // Starts at the first of the month five months back, so every bar is a whole month.
     DB.prepare(
       `SELECT strftime('%Y-%m', date) AS month,
               SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
               SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense
          FROM transactions
-        WHERE user_id = ? AND date >= date('now', '-6 months')
+        WHERE user_id = ? AND savings_account_id IS NULL AND date >= date('now', 'start of month', '-5 months')
         GROUP BY month ORDER BY month ASC`,
     )
       .bind(userId)
