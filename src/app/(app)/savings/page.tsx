@@ -277,9 +277,6 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
   const top = a.target > 0 ? a.target : MARKS[MARKS.length - 1];
   const list = (!MARKS.includes(top) ? [...MARKS, top].sort((x, y) => x - y) : MARKS).filter((m) => m <= top);
   const next = list.find((m) => m > a.balance);
-  // Labelling every tick would crowd a small card: name the last one reached, the next one and the target.
-  const lastReached = [...list].reverse().find((m) => m <= a.balance);
-  const labelled = list.filter((m) => m === next || m === lastReached || m === list[list.length - 1]);
   const steps = list.map((end, i) => {
     const start = i === 0 ? 0 : list[i - 1];
     return { start, end, fill: Math.min(1, Math.max(0, (a.balance - start) / (end - start))) };
@@ -322,7 +319,7 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
       </div>
       {marks && (
         <div className="relative mt-2 h-[30px]">
-          {labelled.map((m) => {
+          {list.map((m) => {
             const at = (m / top) * 100;
             // Labels near either end lean inwards so they stay inside the card.
             const shift = at > 90 ? "-100%" : at < 6 ? "0" : "-50%";
@@ -338,6 +335,12 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
                 }}
               >
                 <div>{short(m)}</div>
+                {a.balance >= m && (
+                  <div>
+                    {/* The word is dropped on phones, where neighbouring labels would collide. */}
+                    <span className="hidden sm:inline">reached</span>
+                  </div>
+                )}
                 {m === next && <div>{formatCurrency(m - a.balance)} to go</div>}
               </div>
             );
@@ -349,6 +352,6 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
 }
 
 function markColor(a: SavingsAccount, mark: number, next: number | undefined) {
-  if (a.balance >= mark) return "var(--color-accent-300)";
-  return mark === next ? "var(--color-accent)" : "var(--color-neutral-600)";
+  if (a.balance >= mark) return "var(--color-neutral-200)";
+  return mark === next ? "var(--color-accent-400)" : "var(--color-neutral-500)";
 }
