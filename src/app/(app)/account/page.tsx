@@ -8,6 +8,7 @@ import type { AccountInfo } from "@/lib/types";
 import { MoreTabs } from "@/components/NavLinks";
 import PasswordInput from "@/components/PasswordInput";
 import SignOutButton from "@/components/SignOutButton";
+import ThemeToggle from "@/components/ThemeToggle";
 import { Field, Form, Loaded, PageHeader, SubmitButton } from "@/components/ui";
 
 /** "2026-09-04 08:12:00" -> "4 Sep 2026". */
@@ -39,7 +40,8 @@ export default function AccountPage() {
                 <div className="truncate text-base">{info.email}</div>
                 <div className="text-xs text-n-500">Member since {since(info.created_at)}</div>
               </div>
-              <SignOutButton className="ml-auto sm:hidden" />
+              <ThemeToggle className="ml-auto sm:hidden" />
+              <SignOutButton className="sm:hidden" />
             </div>
 
             <div className="card elev-sm gap-3 px-4 py-[18px] sm:px-5">

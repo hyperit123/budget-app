@@ -8,6 +8,7 @@ import { setAuthUser, useAuth } from "@/lib/auth";
 import type { AuthUser } from "@/lib/types";
 import PasswordInput from "./PasswordInput";
 import Brand from "./Brand";
+import ThemeToggle from "./ThemeToggle";
 import { Field, Form, SubmitButton } from "./ui";
 
 function AuthCard({ mode }: { mode: "login" | "signup" }) {
@@ -25,7 +26,8 @@ function AuthCard({ mode }: { mode: "login" | "signup" }) {
   }, [auth.status, destination, router]);
 
   return (
-    <main className="ground ground-auth grid place-items-center px-5 py-12">
+    <main className="ground ground-auth relative grid place-items-center px-5 py-12">
+      <ThemeToggle className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))]" />
       <div className="card elev-md w-full max-w-[380px] gap-[18px] px-7 pb-6 pt-7">
         <Brand className="!mr-0 !text-base" />
         <h3 className="m-0 text-[25px]">{signup ? "Create an account" : "Sign in"}</h3>

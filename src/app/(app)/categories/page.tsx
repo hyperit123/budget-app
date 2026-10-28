@@ -10,8 +10,8 @@ import { Field, Form, Loaded, Note, PageHeader, SectionHead, SubmitButton, TextB
 const KEY = "/api/categories";
 type Data = { categories: Category[] };
 
-// Steps of the Nocturne ramps, as hex because the API stores a hex colour.
-const SWATCHES = ["#9184d9", "#d2cefd", "#b5abfc", "#796cbf", "#5d5294", "#cfd3e5", "#9397ab", "#595d6c"];
+// Mid-tones of the Jade Paper ramps that read on both the light and dark ground, as hex because the API stores a hex colour.
+const SWATCHES = ["#2f9a80", "#0c7a63", "#66d0ae", "#7cc4b0", "#df6a37", "#f08a5d", "#87918c", "#65706b"];
 
 export default function CategoriesPage() {
   const state = useApi<Data>(KEY);

@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Colours come from the Nocturne tokens in globals.css, so utilities such as
+// Colours come from the Jade Paper tokens in globals.css, so utilities such as
 // `text-n-500` or `bg-surface` always follow the design system.
 const ramp = (name: string) =>
   Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map((n) => [n, `var(--color-${name}-${n})`]));
@@ -20,7 +20,8 @@ export default {
         n: ramp("neutral"),
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
+        sans: ["var(--font-hanken)", "Hanken Grotesk", "system-ui", "sans-serif"],
+        serif: ["var(--font-newsreader)", "Newsreader", "Georgia", "serif"],
       },
     },
   },

@@ -11,14 +11,15 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Personal budget tracker",
     start_url: "/",
     display: "standalone",
-    background_color: "#161826",
-    theme_color: "#161826",
+    background_color: "#f3efe6",
+    theme_color: "#f3efe6",
     icons: [
-      // The artwork is full-bleed with its content in the middle, so it also works as a maskable icon.
+      // The "any" icons are full-bleed; the maskable ones shrink the artwork into the safe zone so
+      // Android's round and squircle masks don't clip the "b".
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
