@@ -21,7 +21,7 @@ export default function DashboardPage() {
       {(d) => {
         // Money not sitting in a savings account: this month's income less spending and savings moves.
         const looseCash = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
-        const net = looseCash + d.fromSavings + d.netWorth;
+        const net = looseCash + d.fromSavings;
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentShare = d.income > 0 ? `${Math.round((d.expense / d.income) * 100)}% of income` : "no income yet";
@@ -102,7 +102,7 @@ export default function DashboardPage() {
                 label="Net available"
                 value={formatCurrency(net)}
                 breakdown={[
-                  { label: "From savings accounts", value: formatCurrency(d.fromSavings + d.netWorth) },
+                  { label: "From savings accounts", value: formatCurrency(d.fromSavings) },
                   { label: "Not in savings (loose cash)", value: signed(looseCash) },
                 ]}
                 accent

@@ -119,7 +119,6 @@ export interface Dashboard {
   expense: number;
   savingsDeposits: number;
   savingsWithdrawals: number;
-  netWorth: number;
   /** The slice of savings balances the user chose to add to net available. */
   fromSavings: number;
   payday: number;
