@@ -67,6 +67,9 @@ interface NowRow {
   post?: RecurringPost;
 }
 
+/** What the pay dialog needs: the item and the occurrence being paid. */
+type PayTarget = Pick<NowRow, "item" | "occurrence">;
+
 const isoOf = (d: Date) => todayLocal(d);
 const dateOf = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -88,7 +91,7 @@ function schedule(r: RecurringItem) {
 function RecurringView({ data: d }: { data: RecurringData }) {
   const wide = useMediaQuery("(min-width: 640px)");
   const period = payPeriod(d.payday);
-  const [paying, setPaying] = useState<NowRow | null>(null);
+  const [paying, setPaying] = useState<PayTarget | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
 
   const start = isoOf(period.start);
@@ -111,6 +114,11 @@ function RecurringView({ data: d }: { data: RecurringData }) {
   }
   now.sort((a, b) => a.occurrence.localeCompare(b.occurrence));
   later.sort((a, b) => a.next_due.localeCompare(b.next_due));
+
+  // Occurrences paid ahead of a later pay period, kept so they can still be undone.
+  const paidAhead = d.posts
+    .filter((p) => p.kind === "early" && p.occurrence >= end && byId.has(p.recurring_id))
+    .sort((a, b) => a.occurrence.localeCompare(b.occurrence));
 
   let committed = 0;
   let settled = 0;
@@ -220,22 +228,34 @@ function RecurringView({ data: d }: { data: RecurringData }) {
                       <th className="w-[170px]">Category / account</th>
                       <th className="w-[200px]">Schedule</th>
                       <th className="w-[120px] text-right">Amount</th>
-                      <th className="w-[190px]"></th>
+                      <th className="w-[290px]"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {later.map((r) => (
-                      <LaterTableRow key={r.id} item={r} pending={pendingOf(r.id)} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
+                      <LaterTableRow key={r.id} item={r} pending={pendingOf(r.id)} onPay={setPaying} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
                     ))}
                   </tbody>
                 </table>
               ) : (
                 <div>
                   {later.map((r) => (
-                    <LaterCard key={r.id} item={r} pending={pendingOf(r.id)} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
+                    <LaterCard key={r.id} item={r} pending={pendingOf(r.id)} onPay={setPaying} onEdit={listProps.onEdit} onToggle={toggle} onDelete={remove} />
                   ))}
                 </div>
               )}
+              <p className="m-0 mt-2.5 text-xs text-n-500 [text-wrap:pretty]">
+                Pay now works for these too: it logs today's transaction and moves the item on to its following due date.
+              </p>
+            </section>
+          )}
+
+          {paidAhead.length > 0 && (
+            <section>
+              <SectionHead title="Paid ahead" hint={`${paidAhead.length} ${paidAhead.length === 1 ? "item" : "items"}`} />
+              {paidAhead.map((p) => (
+                <PaidAheadRow key={p.id} post={p} item={byId.get(p.recurring_id)!} period={period} payday={d.payday} onUndo={undo} />
+              ))}
             </section>
           )}
         </>
@@ -648,12 +668,13 @@ const NowCard = memo(function NowCard(props: ListProps & { row: NowRow }) {
 interface LaterProps {
   item: RecurringItem;
   pending?: RecurringChange;
+  onPay: (target: PayTarget) => void;
   onEdit: (item: RecurringItem) => void;
   onToggle: (id: number, active: boolean) => void;
   onDelete: (id: number) => void;
 }
 
-const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onEdit, onToggle, onDelete }: LaterProps) {
+const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onPay, onEdit, onToggle, onDelete }: LaterProps) {
   return (
     <tr className={r.active ? "" : "opacity-50"}>
       <td>
@@ -672,7 +693,17 @@ const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onEdit, on
       <td className="text-[13px] text-n-400">{schedule(r)}</td>
       <td className={`text-right tabular-nums ${r.type === "income" ? "text-accent-300" : ""}`}>{signed(r)}</td>
       <td className="text-right">
-        <span className="inline-flex gap-0.5">
+        <span className="inline-flex items-center gap-0.5">
+          {r.active && (
+            <button
+              type="button"
+              className="btn btn-primary mr-1.5 !px-2.5 !py-1 text-[13px]"
+              onClick={() => onPay({ item: r, occurrence: r.next_due })}
+            >
+              <Icon name="check" />
+              {verbFor(r) === "Pay" ? "Pay now" : "Transfer now"}
+            </button>
+          )}
           <TextButton icon={r.active ? "pause" : "play"} onClick={() => onToggle(r.id, !r.active)}>
             {r.active ? "Pause" : "Resume"}
           </TextButton>
@@ -684,7 +715,7 @@ const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onEdit, on
   );
 });
 
-const LaterCard = memo(function LaterCard({ item: r, pending, onEdit, onToggle, onDelete }: LaterProps) {
+const LaterCard = memo(function LaterCard({ item: r, pending, onPay, onEdit, onToggle, onDelete }: LaterProps) {
   return (
     <div className={`rule-bottom flex min-h-14 items-center gap-3 py-1.5 ${r.active ? "" : "opacity-50"}`}>
       <button type="button" onClick={() => onEdit(r)} className="flex min-w-0 flex-1 items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit">
@@ -700,8 +731,54 @@ const LaterCard = memo(function LaterCard({ item: r, pending, onEdit, onToggle, 
         </span>
       </button>
       <span className={`text-[15px] tabular-nums ${r.type === "income" ? "text-accent-300" : ""}`}>{signed(r)}</span>
+      {r.active && (
+        <TextButton
+          icon="check"
+          label={verbFor(r) === "Pay" ? "Pay now" : "Transfer now"}
+          onClick={() => onPay({ item: r, occurrence: r.next_due })}
+        />
+      )}
       <TextButton icon={r.active ? "pause" : "play"} label={r.active ? "Pause" : "Resume"} onClick={() => onToggle(r.id, !r.active)} />
       <TextButton tone="danger" icon="trash" label="Delete" onClick={() => onDelete(r.id)} />
+    </div>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Paid ahead
+// ---------------------------------------------------------------------------
+
+/** An occurrence paid before its pay period, with the way to take it back. */
+const PaidAheadRow = memo(function PaidAheadRow({
+  post,
+  item,
+  period,
+  payday,
+  onUndo,
+}: {
+  post: RecurringPost;
+  item: RecurringItem;
+  period: PayPeriod;
+  payday: number;
+  onUndo: (postId: number) => void;
+}) {
+  return (
+    <div className="rule-bottom flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <Dot color={dotColor(item)} className="!h-2 !w-2" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px]">{post.description || target(item)}</span>
+        <span className="truncate text-xs text-n-500">
+          due {formatWeekday(dateOf(post.occurrence))} · {target(item)}
+        </span>
+      </span>
+      <span className={`text-[15px] tabular-nums ${post.type === "income" ? "text-accent-300" : ""}`}>{signed(post)}</span>
+      <span className="tag tag-accent">
+        <Icon name="check" className="mr-1" />
+        {paidLabel(post, period, payday)}
+      </span>
+      <button type="button" className="btn btn-ghost !text-xs !text-n-500" onClick={() => onUndo(post.id)}>
+        Undo
+      </button>
     </div>
   );
 });
