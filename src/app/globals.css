@@ -1,73 +1,61 @@
 @tailwind base;
 
 /* ---------------------------------------------------------------------------
-   Nocturne design system: tokens and component classes (.btn .card .seg .tag
+   Jade Paper design system: tokens and component classes (.btn .card .seg .tag
    .table .dialog ...). Kept between Tailwind's base and utilities so utility
    classes in the pages can still adjust a component. Retune the look in the
    :root tokens below.
    ------------------------------------------------------------------------ */
-/* Nocturne — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
+/* Jade Paper — design-system tokens and component classes. Warm paper light theme with a jade accent,
+   plus a deep-green dark theme. Light is the default; the dark set applies under
+   :root[data-theme="dark"], which ThemeToggle and the inline script in layout.tsx manage. */
 
 :root {
-  --color-bg: #161826;
-  --color-surface: #232532;
-  --color-text: #e9e9ed;
-  --color-accent: #9184d9; /* review round 7 (Barron): the accent moves to
-     the product's blurple — OKLCH hue 289.2, the hue of the app's own Pro
-     accent (#9a8fe0, --om-accent-pro) — at the same lightness the steel
-     accent held (L 0.660, so the documented ratios survive) and chroma
-     in the product blurple's own range (its token sits at C 0.118; the
-     accent takes 0.125, from the old steel's 0.030):
-     the accent now reads as an accent rather than another neutral. */
-  --color-accent-2: #a7a1db; /* the machine-derived stand-in follows: same
-     hue, same L 0.734, chroma at the same 2:3 proportion it held */
-  --color-divider: color-mix(in srgb, #e9e9ed 16%, transparent);
+  color-scheme: light;
 
-  /* Tonal ramps — generated in OKLCH on one shared lightness scale, so the
-     same step of any role matches the others in visual value. */
-  --color-neutral-100: #f3f5fe;
-  --color-neutral-200: #e4e7f5;
-  --color-neutral-300: #cfd3e5;
-  --color-neutral-400: #b2b6ca;
-  --color-neutral-500: #9397ab;
-  --color-neutral-600: #75798c;
-  --color-neutral-700: #595d6c;
-  --color-neutral-800: #3f424d;
-  --color-neutral-900: #292b31;
+  --color-bg: #f3efe6;
+  --color-surface: #fffcf5;
+  --color-text: #17201d;
+  --color-accent: #0c7a63;
+  --color-accent-2: #c2410c;
+  --color-divider: color-mix(in srgb, #17201d 14%, transparent);
+  --color-scrim: rgba(23, 32, 29, 0.45);
 
-  --color-accent-100: #f5f4ff;
-  --color-accent-200: #e7e5fe;
-  --color-accent-300: #d2cefd;
-  --color-accent-400: #b5abfc;
-  --color-accent-500: #968ae0;
-  --color-accent-600: #796cbf;
-  --color-accent-700: #5d5294;
-  --color-accent-800: #423a6a;
-  --color-accent-900: #2b2741;
+  /* Tonal ramps. In both themes step 100 is the strongest ink and 900 the faintest
+     wash, so `tag-accent` (800 fill, 100 text) and the page glow (900) read the same way. */
+  --color-neutral-100: #17201d;
+  --color-neutral-200: #26302c;
+  --color-neutral-300: #3a4541;
+  --color-neutral-400: #4d5854;
+  --color-neutral-500: #65706b;
+  --color-neutral-600: #87918c;
+  --color-neutral-700: #b4bcb7;
+  --color-neutral-800: #d6dbd5;
+  --color-neutral-900: #e7e9e2;
 
-  --color-accent-2-100: #f5f4ff;
-  --color-accent-2-200: #e7e5fe;
-  --color-accent-2-300: #d2cefd;
-  --color-accent-2-400: #b5afe8;
-  --color-accent-2-500: #9690c9;
-  --color-accent-2-600: #7972a9;
-  --color-accent-2-700: #5c5783;
-  --color-accent-2-800: #423e5d;
-  --color-accent-2-900: #2b293a;
+  --color-accent-100: #032e25;
+  --color-accent-200: #064a3c;
+  --color-accent-300: #0a5f4d;
+  --color-accent-400: #0a6b56;
+  --color-accent-500: #0c7a63;
+  --color-accent-600: #2f9a80;
+  --color-accent-700: #7cc4b0;
+  --color-accent-800: #c3e6da;
+  --color-accent-900: #dcf0e8;
 
-  /* Deck section-divider ground — review round 3: saturation as presence.
-     Dividers take a saturated deep indigo (hue 277, the neutral ramp's own
-     family; C 0.094 — written when the accent held C 0.030, before the
-     round-7 blurple raised it past the ground's) with a lighter bloom and
-     a ghost tint of the same hue, while the slide grounds stay
-     desaturated. Deck-scale fills only — not interface colors. */
-  --color-section: #262a60;
-  --color-section-glow: #353b80;
-  --color-section-ghost: #4c5397;
+  --color-accent-2-100: #3d1405;
+  --color-accent-2-200: #5c1f08;
+  --color-accent-2-300: #8a2f0c;
+  --color-accent-2-400: #a63a0e;
+  --color-accent-2-500: #c2410c;
+  --color-accent-2-600: #df6a37;
+  --color-accent-2-700: #efa47f;
+  --color-accent-2-800: #f8d3bf;
+  --color-accent-2-900: #fbe6d8;
 
-  --font-heading: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-heading: var(--font-newsreader), "Newsreader", Georgia, serif;
   --font-heading-weight: 500;
-  --font-body: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-body: var(--font-hanken), "Hanken Grotesk", system-ui, sans-serif;
 
   --space-1: 2.8px;
   --space-2: 5.6px;
@@ -77,14 +65,59 @@
   --space-8: 22.4px;
 
   --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 14px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
 
-  /* Elevation — derived from the ground: soft ink-tinted shadows on a
-     light theme, a hairline edge + ambient darkness on a dark one. */
-  --shadow-sm: 0 0 0 1px #3f424d;
-  --shadow-md: 0 0 0 1px #595d6c, 0 6px 18px rgba(0,0,0,0.55);
-  --shadow-lg: 0 0 0 1px #9397ab, 0 16px 40px rgba(0,0,0,0.65);
+  /* Elevation — soft ink-tinted shadows on the light ground. */
+  --shadow-sm: 0 0 0 1px #d9ddd6, 0 1px 2px rgba(30, 40, 35, 0.05);
+  --shadow-md: 0 0 0 1px #cdd3cc, 0 8px 24px rgba(30, 40, 35, 0.1);
+  --shadow-lg: 0 0 0 1px #b4bcb7, 0 20px 50px rgba(30, 40, 35, 0.18);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #0f1613;
+  --color-surface: #17201c;
+  --color-text: #e8efe9;
+  --color-accent: #3fbf9b;
+  --color-accent-2: #f08a5d;
+  --color-divider: color-mix(in srgb, #e8efe9 14%, transparent);
+  --color-scrim: rgba(0, 0, 0, 0.6);
+
+  --color-neutral-100: #f1f5f2;
+  --color-neutral-200: #dfe6e1;
+  --color-neutral-300: #c6d0ca;
+  --color-neutral-400: #a7b3ac;
+  --color-neutral-500: #87948d;
+  --color-neutral-600: #69766f;
+  --color-neutral-700: #4d5853;
+  --color-neutral-800: #34403a;
+  --color-neutral-900: #222b27;
+
+  --color-accent-100: #e3f7ef;
+  --color-accent-200: #bfeedd;
+  --color-accent-300: #93e0c6;
+  --color-accent-400: #66d0ae;
+  --color-accent-500: #3fbf9b;
+  --color-accent-600: #2c9a7c;
+  --color-accent-700: #22765f;
+  --color-accent-800: #184f41;
+  --color-accent-900: #0f2e26;
+
+  --color-accent-2-100: #fff0e8;
+  --color-accent-2-200: #fdd6c3;
+  --color-accent-2-300: #f9b797;
+  --color-accent-2-400: #f59d76;
+  --color-accent-2-500: #f08a5d;
+  --color-accent-2-600: #c86a41;
+  --color-accent-2-700: #994f30;
+  --color-accent-2-800: #633421;
+  --color-accent-2-900: #2a1912;
+
+  --shadow-sm: 0 0 0 1px #2a3530;
+  --shadow-md: 0 0 0 1px #3a4741, 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px #4d5853, 0 20px 50px rgba(0, 0, 0, 0.6);
 }
 
 body {
@@ -287,7 +320,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .dialog-backdrop {
   position: fixed; inset: 0; display: grid; place-items: center;
   padding: var(--space-4);
-  background: color-mix(in srgb, var(--color-neutral-900) 50%, transparent);
+  background: var(--color-scrim);
 }
 .dialog {
   width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-3);
@@ -402,7 +435,7 @@ input[type="date"] {
 select.input {
   appearance: none;
   padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 256 256' fill='%239397ab'%3E%3Cpath d='M213.66 101.66l-80 80a8 8 0 0 1-11.32 0l-80-80a8 8 0 0 1 11.32-11.32L128 164.69l74.34-74.35a8 8 0 0 1 11.32 11.32Z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 256 256' fill='%2387918c'%3E%3Cpath d='M213.66 101.66l-80 80a8 8 0 0 1-11.32 0l-80-80a8 8 0 0 1 11.32-11.32L128 164.69l74.34-74.35a8 8 0 0 1 11.32 11.32Z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
 }
@@ -413,11 +446,6 @@ select.input option {
 
 input[type="checkbox"].check {
   accent-color: var(--color-accent);
-}
-
-/* Colour-scheme hint so native pickers (date, select) match the dark ground. */
-:root {
-  color-scheme: dark;
 }
 
 /* Utilities last, so a class on an element can still override a component. */
