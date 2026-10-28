@@ -188,18 +188,24 @@ const AccountCard = memo(function AccountCard({
         </div>
       </div>
 
-      {a.target > 0 && (
+      {(a.target > 0 || afford) && (
         <div>
           <ProgressLine account={a} progress={progress} marks={afford} />
           <div className="mt-2 flex justify-between gap-2 text-xs text-n-500">
-            <span>{progress.toFixed(0)}% funded</span>
-            <span>
-              {months
-                ? `about ${months} months to target`
-                : a.balance >= a.target
-                  ? "target reached"
-                  : "add a monthly saving to estimate"}
-            </span>
+            {a.target > 0 ? (
+              <>
+                <span>{progress.toFixed(0)}% funded</span>
+                <span>
+                  {months
+                    ? `about ${months} months to target`
+                    : a.balance >= a.target
+                      ? "target reached"
+                      : "add a monthly saving to estimate"}
+                </span>
+              </>
+            ) : (
+              <span>No target set. Add one to see how far along you are.</span>
+            )}
           </div>
         </div>
       )}
@@ -267,9 +273,9 @@ function NetAmount({ account: a }: { account: SavingsAccount }) {
  * each step fills in turn and the glow sits at the leading edge. Off, it is one plain bar.
  */
 function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount; progress: number; marks: boolean }) {
-  const list = (!MARKS.includes(a.target) ? [...MARKS, a.target].sort((x, y) => x - y) : MARKS).filter(
-    (m) => m <= a.target,
-  );
+  // Without a target the steps run up to the highest mark.
+  const top = a.target > 0 ? a.target : MARKS[MARKS.length - 1];
+  const list = (!MARKS.includes(top) ? [...MARKS, top].sort((x, y) => x - y) : MARKS).filter((m) => m <= top);
   const next = list.find((m) => m > a.balance);
   // Labelling every tick would crowd a small card: name the last one reached, the next one and the target.
   const lastReached = [...list].reverse().find((m) => m <= a.balance);
@@ -317,7 +323,7 @@ function ProgressLine({ account: a, progress, marks }: { account: SavingsAccount
       {marks && (
         <div className="relative mt-2 h-[30px]">
           {labelled.map((m) => {
-            const at = (m / a.target) * 100;
+            const at = (m / top) * 100;
             // Labels near either end lean inwards so they stay inside the card.
             const shift = at > 90 ? "-100%" : at < 6 ? "0" : "-50%";
             return (
