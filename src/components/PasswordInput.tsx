@@ -38,7 +38,7 @@ export default function PasswordInput({
           type="button"
           onClick={() => setShow((v) => !v)}
           className="btn btn-ghost absolute right-1 top-1/2 -translate-y-1/2 !text-xs"
-          aria-label={show ? "Hide code" : "Show code"}
+          aria-label={show ? "Hide password" : "Show password"}
         >
           {show ? "Hide" : "Show"}
         </button>

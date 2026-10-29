@@ -8,7 +8,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   if (invite !== resolveSignupCode(env).code) return fail(403, "Wrong invite code");
   if (!email) return fail(400, "Enter a valid email");
-  if (code.length < 6) return fail(400, "Access code must be at least 6 characters");
+  if (code.length < 6) return fail(400, "Password must be at least 6 characters");
 
   const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?")
     .bind(email)

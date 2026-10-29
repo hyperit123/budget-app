@@ -54,7 +54,7 @@ function AuthCard({ mode }: { mode: "login" | "signup" }) {
           </Field>
           <PasswordInput
             name="access_code"
-            label={signup ? "Choose an access code (min 6 chars)" : "Access code"}
+            label={signup ? "Choose a password (min 6 chars)" : "Password"}
             autoComplete={signup ? "new-password" : "current-password"}
             required
             minLength={signup ? 6 : undefined}

@@ -40,8 +40,8 @@ export default function AccountPage() {
                 <div className="truncate text-base">{info.email}</div>
                 <div className="text-xs text-n-500">Member since {since(info.created_at)}</div>
               </div>
-              <ThemeToggle className="ml-auto sm:hidden" />
-              <SignOutButton className="sm:hidden" />
+              <ThemeToggle className="ml-auto md:hidden" />
+              <SignOutButton className="md:hidden" />
             </div>
 
             <div className="card elev-sm gap-3 px-4 py-[18px] sm:px-5">
@@ -94,7 +94,7 @@ export default function AccountPage() {
               >
                 <PasswordInput
                   name="access_code"
-                  label="Confirm with your access code"
+                  label="Confirm with your password"
                   autoComplete="current-password"
                   required
                 />

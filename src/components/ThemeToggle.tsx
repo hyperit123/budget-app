@@ -9,7 +9,7 @@ type Theme = "light" | "dark";
 const CHROME: Record<Theme, string> = { light: "#f3efe6", dark: "#0f1613" };
 
 /** Light or dark button. Starts on the system setting; once pressed, the choice is remembered. */
-export default function ThemeToggle({ className = "" }: { className?: string }) {
+export default function ThemeToggle({ className = "", labelled = false }: { className?: string; labelled?: boolean }) {
   // Unknown until mounted: the page's theme is set before React runs (see layout.tsx).
   const [theme, setTheme] = useState<Theme | null>(null);
 
@@ -37,9 +37,14 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       onClick={toggle}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className={`btn btn-ghost btn-icon !text-n-500 hover:!text-accent ${className}`}
+      className={
+        labelled
+          ? `btn btn-secondary !px-2.5 !py-1.5 !text-[12.5px] !text-n-400 ${className}`
+          : `btn btn-ghost btn-icon !text-n-500 hover:!text-accent ${className}`
+      }
     >
-      <Icon name={dark ? "sun" : "moon"} className="text-[20px]" />
+      <Icon name={dark ? "sun" : "moon"} className={labelled ? "text-base" : "text-[20px]"} />
+      {labelled && (dark ? "Light mode" : "Dark mode")}
     </button>
   );
 }
