@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { put } from "@/lib/api";
 import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Dashboard } from "@/lib/types";
 import { CategoryBars, MonthlyBars } from "@/components/charts";
-import { Form, Loaded, SectionHead, StatCard, SubmitButton } from "@/components/ui";
+import { Form, Icon, Loaded, PageHeader, SectionHead, StatCard, SubmitButton } from "@/components/ui";
 
 const signed = (n: number) => (n < 0 ? `−${formatCurrency(-n)}` : `+${formatCurrency(n)}`);
 
@@ -29,6 +30,14 @@ export default function DashboardPage() {
 
         return (
           <div className="flex flex-col gap-8 sm:gap-8">
+            <PageHeader title="Dashboard">
+              <Link href="/transactions" className="btn btn-primary">
+                <Icon name="plus" />
+                <span className="sm:hidden">Log</span>
+                <span className="hidden sm:inline">Log transaction</span>
+              </Link>
+            </PageHeader>
+
             <div className="grid grid-cols-1 items-end gap-6 md:grid-cols-[minmax(0,1fr)_300px] md:gap-10">
               <div>
                 <div className="text-[11px] uppercase tracking-[0.1em] text-accent">Available per day</div>
