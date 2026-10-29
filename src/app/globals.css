@@ -353,10 +353,14 @@ textarea.input { min-height: 90px; resize: vertical; }
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(120% 60% at 0% 0%, var(--color-accent-900) 0%, var(--color-bg) 55%);
+  background:
+    radial-gradient(50% 40% at 100% 0%, var(--color-accent-2-900) 0%, transparent 65%),
+    radial-gradient(120% 60% at 0% 0%, var(--color-accent-900) 0%, var(--color-bg) 55%);
 }
 .ground-auth::before {
-  background: radial-gradient(70% 70% at 30% 20%, var(--color-accent-900) 0%, var(--color-bg) 60%);
+  background:
+    radial-gradient(50% 40% at 100% 0%, var(--color-accent-2-900) 0%, transparent 65%),
+    radial-gradient(70% 70% at 30% 20%, var(--color-accent-900) 0%, var(--color-bg) 60%);
 }
 
 /* A rule that fades out at both ends, as a background strip. */
