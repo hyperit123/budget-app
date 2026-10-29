@@ -673,10 +673,10 @@ const LaterTableRow = memo(function LaterTableRow({ item: r, pending, onEdit, on
       <td className={`text-right tabular-nums ${r.type === "income" ? "text-accent-300" : ""}`}>{signed(r)}</td>
       <td className="text-right">
         <span className="inline-flex gap-0.5">
-          <TextButton icon="pencil-simple" label="Edit" onClick={() => onEdit(r)} />
           <TextButton icon={r.active ? "pause" : "play"} onClick={() => onToggle(r.id, !r.active)}>
             {r.active ? "Pause" : "Resume"}
           </TextButton>
+          <TextButton icon="pencil-simple" label="Edit" onClick={() => onEdit(r)} />
           <TextButton tone="danger" icon="trash" label="Delete" onClick={() => onDelete(r.id)} />
         </span>
       </td>
