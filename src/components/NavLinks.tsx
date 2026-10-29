@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 import { Icon } from "./ui";
 
 const links = [
-  { href: "/", label: "Dashboard" },
-  { href: "/transactions", label: "Transactions" },
-  { href: "/recurring", label: "Recurring" },
-  { href: "/savings", label: "Savings" },
-  { href: "/categories", label: "Categories" },
-  { href: "/account", label: "Account" },
+  { href: "/", label: "Dashboard", icon: "squares-four" },
+  { href: "/transactions", label: "Transactions", icon: "list-bullets" },
+  { href: "/recurring", label: "Recurring", icon: "repeat" },
+  { href: "/savings", label: "Savings", icon: "piggy-bank" },
+  { href: "/categories", label: "Categories", icon: "tag" },
+  { href: "/account", label: "Account", icon: "user" },
 ];
 
 const tabs = [
@@ -23,19 +23,15 @@ const tabs = [
 
 const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-/** The header links, shown from tablet width up. */
-export default function NavLinks({ className = "" }: { className?: string }) {
+/** The sidebar links, shown from tablet width up. */
+export default function SideNav({ className = "" }: { className?: string }) {
   const pathname = usePathname();
 
   return (
-    <nav className={`nav !p-0 ${className}`} aria-label="Main">
-      {links.map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={isActive(pathname, href) ? "page" : undefined}
-          className="whitespace-nowrap"
-        >
+    <nav className={`flex flex-col gap-0.5 ${className}`} aria-label="Main">
+      {links.map(({ href, label, icon }) => (
+        <Link key={href} href={href} aria-current={isActive(pathname, href) ? "page" : undefined} className="side-link">
+          <Icon name={icon} />
           {label}
         </Link>
       ))}
@@ -50,7 +46,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="rule-top fixed inset-x-0 bottom-0 z-20 flex bg-[color-mix(in_srgb,var(--color-bg)_80%,transparent)] px-1.5 backdrop-blur-md pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:hidden"
+      className="rule-top fixed inset-x-0 bottom-0 z-20 flex bg-[color-mix(in_srgb,var(--color-bg)_80%,transparent)] px-1.5 backdrop-blur-md pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {tabs.map(({ href, label, icon, match }) => {
         const active = match.some((m) => isActive(pathname, m));
@@ -81,7 +77,7 @@ export function MoreTabs() {
   ];
 
   return (
-    <div className="seg flex sm:hidden">
+    <div className="seg flex md:hidden">
       {items.map(({ href, label }) => {
         const active = isActive(pathname, href);
         return (

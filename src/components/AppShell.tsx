@@ -2,25 +2,39 @@
 
 import { useAuth } from "@/lib/auth";
 import Brand from "./Brand";
-import NavLinks, { TabBar } from "./NavLinks";
+import SideNav, { TabBar } from "./NavLinks";
 import SignOutButton from "./SignOutButton";
 import ThemeToggle from "./ThemeToggle";
 import { PageSkeleton } from "./ui";
 
-/** Header + navigation around every signed-in page. Signed-out visitors are sent to /login. */
+/** Sidebar + page around every signed-in page. Signed-out visitors are sent to /login. */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth(true);
+  const name = auth.user?.email.split("@")[0] ?? "";
 
   return (
-    <div className="ground">
-      <div className="mx-auto max-w-5xl px-5 sm:px-8">
-        <header className="hidden items-center gap-6 py-[18px] sm:flex">
-          <Brand className="mr-auto" />
-          <NavLinks className="flex gap-6" />
-          <ThemeToggle />
-          <SignOutButton className="-mr-2" />
-        </header>
-        <main className="pb-28 pt-[max(1rem,env(safe-area-inset-top))] sm:pb-12 sm:pt-7">
+    <div className="ground md:flex">
+      {/* Stays put while the page beside it scrolls; phones use the tab bar instead. */}
+      <aside className="elev-sm sticky top-3.5 my-3.5 ml-3.5 hidden h-[calc(100dvh-28px)] min-h-[560px] w-[248px] shrink-0 flex-col self-start rounded-[14px] bg-[color-mix(in_srgb,var(--color-surface)_55%,transparent)] px-3 pb-3 pt-[22px] backdrop-blur-xl md:flex">
+        <Brand className="!text-2xl px-2.5" />
+        <div className="mx-2.5 mb-2 mt-[30px] text-[10px] uppercase tracking-[0.12em] text-n-500">Your budget</div>
+        <SideNav />
+        <div className="flex-1" />
+        <ThemeToggle labelled className="mx-2.5 mb-3 self-start" />
+        <div className="rule-top flex items-center gap-3 px-2.5 pt-3.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-800 font-semibold uppercase text-accent-100">
+            {name.charAt(0)}
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-semibold">{name}</span>
+            <span className="text-[11.5px] text-n-500">Personal budget</span>
+          </span>
+          <SignOutButton compact />
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <main className="mx-auto max-w-[1600px] px-5 pb-28 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8 md:px-11 md:pb-14 md:pt-[34px]">
           {auth.status === "authed" ? children : <PageSkeleton />}
         </main>
       </div>
