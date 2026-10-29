@@ -18,7 +18,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="elev-sm sticky top-3.5 my-3.5 ml-3.5 hidden h-[calc(100dvh-28px)] min-h-[560px] w-[248px] shrink-0 flex-col self-start rounded-[14px] bg-[color-mix(in_srgb,var(--color-surface)_55%,transparent)] px-3 pb-3 pt-[22px] backdrop-blur-xl md:flex">
         <Brand className="!text-2xl px-2.5" />
         <div className="mx-2.5 mb-2 mt-[30px] text-[10px] uppercase tracking-[0.12em] text-n-500">Your budget</div>
-        <SideNav />
+        <SideNav signedIn={auth.status === "authed"} />
         <div className="flex-1" />
         <ThemeToggle labelled className="mx-2.5 mb-3 self-start" />
         <div className="rule-top flex items-center gap-3 px-2.5 pt-3.5">

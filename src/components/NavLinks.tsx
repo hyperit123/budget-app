@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { payPeriod, todayLocal } from "@/lib/format";
+import { useApi } from "@/lib/store";
+import type { RecurringData } from "@/lib/types";
 import { Icon } from "./ui";
 
 const links = [
@@ -23,8 +26,21 @@ const tabs = [
 
 const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-/** The sidebar links, shown from tablet width up. */
-export default function SideNav({ className = "" }: { className?: string }) {
+/**
+ * How many recurring items are still due before the next pay day. It reads the
+ * same cached list as the Recurring page, so paying or pausing updates it at once.
+ */
+function DueBadge() {
+  const { data } = useApi<RecurringData>("/api/recurring");
+  if (!data) return null;
+  const end = todayLocal(payPeriod(data.payday).end);
+  const due = data.items.filter((r) => r.active && r.next_due < end).length;
+  if (due === 0) return null;
+  return <span className="ml-auto rounded-[9px] bg-accent-800 px-2 text-[11px] text-accent-100">{due} due</span>;
+}
+
+/** The sidebar links, shown from tablet width up. `signedIn` gates the request behind the due badge. */
+export default function SideNav({ className = "", signedIn = false }: { className?: string; signedIn?: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -33,6 +49,7 @@ export default function SideNav({ className = "" }: { className?: string }) {
         <Link key={href} href={href} aria-current={isActive(pathname, href) ? "page" : undefined} className="side-link">
           <Icon name={icon} />
           {label}
+          {signedIn && href === "/recurring" && <DueBadge />}
         </Link>
       ))}
     </nav>
