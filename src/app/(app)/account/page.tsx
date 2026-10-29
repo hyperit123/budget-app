@@ -94,7 +94,7 @@ export default function AccountPage() {
               >
                 <PasswordInput
                   name="access_code"
-                  label="Confirm with your access code"
+                  label="Confirm with your password"
                   autoComplete="current-password"
                   required
                 />

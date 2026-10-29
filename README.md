@@ -119,7 +119,7 @@ spending, so migration 012 turned those into expenses.)
 
 ## Notes
 
-- Accounts sign in with an email and an access code; new accounts need the invite code
+- Accounts sign in with an email and a password; new accounts need the invite code
   (`SIGNUP_CODE`). Sessions are a random HttpOnly cookie token, kept in the database for 30 days.
 - Recurring items auto-post as real transactions the next time you load the
   dashboard on/after their due date (handled in `processDueRecurring` in

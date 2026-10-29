@@ -21,7 +21,7 @@ export const onRequestGet = authed(async ({ env }, userId) => {
   return json({ ...user, total: counts?.total ?? 0, old: counts?.old ?? 0 });
 });
 
-/** Deletes the account and everything it owns. Needs the account's own access code. */
+/** Deletes the account and everything it owns. Needs the account's own password. */
 export const onRequestDelete = authed(async ({ request, env }, userId) => {
   const body = await readBody(request);
   const code = typeof body.access_code === "string" ? body.access_code : "";
@@ -30,7 +30,7 @@ export const onRequestDelete = authed(async ({ request, env }, userId) => {
     .bind(userId)
     .first<{ access_code_hash: string }>();
   if (!user || user.access_code_hash !== (await hashCode(code))) {
-    return fail(403, "Wrong access code, account not deleted");
+    return fail(403, "Wrong password, account not deleted");
   }
 
   // Shared categories (user_id IS NULL) are left alone. Children go before
