@@ -36,7 +36,7 @@ export const CategoryBars = memo(function CategoryBars({ data }: { data: Slice[]
           <span className="truncate text-n-300 sm:col-start-1">{s.name}</span>
           <span className="text-right tabular-nums sm:col-start-3 sm:row-start-1">{formatCurrency(s.value)}</span>
           <div className="col-span-2 h-1.5 rounded-[3px] bg-n-900 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-            <div className="h-1.5 rounded-[3px] bg-accent" style={{ width: `${(s.value / max) * 100}%` }} />
+            <div className="h-1.5 rounded-[3px]" style={{ width: `${(s.value / max) * 100}%`, background: s.color }} />
           </div>
         </li>
       ))}
