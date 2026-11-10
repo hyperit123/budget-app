@@ -93,7 +93,7 @@ project (remove it from the old Worker first). `wrangler.toml` supplies the D1 b
 
 A *pay period* runs from one pay day to the next (a pay day on a weekend moves to the Friday before),
 not by calendar month. The Recurring page shows what is due before the next pay day, lets you pay a bill
-early (it logs today's transaction, skips the automatic post, and can be undone), and lets you edit an item
+early (it logs today's transaction, moves the item on, and can be undone), and lets you edit an item
 now or from the next pay period, with a history of changes. Savings accounts can also add part of their
 balance to net available. All of this needs the one-time migration:
 
@@ -129,9 +129,8 @@ spending, so migration 012 turned those into expenses.)
 
 - Accounts sign in with an email and a password; new accounts need the invite code
   (`SIGNUP_CODE`). Sessions are a random HttpOnly cookie token, kept in the database for 30 days.
-- Recurring items auto-post as real transactions the next time you load the
-  dashboard on/after their due date (handled in `processDueRecurring` in
-  `functions/api/_recurring.ts`), and catch up automatically if you don't open the app
-  for a while.
+- Recurring items no longer auto-post. Once due they stay on the Recurring page, marked overdue,
+  until you pay them (Pay now logs the transaction and moves them on one period). Scheduled edits are
+  applied by `processDueRecurring` in `functions/api/_recurring.ts`.
 - All amounts are unitless — labeled "kr" in the UI, change `kr` in
   `src/lib/format.ts` (and the few labels in `src/app`) for a different currency.
