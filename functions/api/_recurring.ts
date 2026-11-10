@@ -89,38 +89,25 @@ interface DueRow {
   id: number;
   amount: number;
   description: string | null;
-  category_id: number | null;
-  type: "income" | "expense";
   frequency: string;
   next_due: string;
   due_on_payday: number;
-  savings_account_id: number | null;
-  savings_direction: "deposit" | "withdraw" | null;
 }
 
 /**
- * Posts every recurring item that has come due as a real transaction and moves
- * its next_due forward, catching up on any periods missed since the last visit.
- * Also puts scheduled edits into effect once their date arrives.
- * Returns how many transactions were posted.
+ * Puts scheduled edits into effect once their date arrives.
+ *
+ * It does NOT post anything: an item that comes due stays on the Recurring page, flagged as
+ * overdue, until it is paid by hand (Pay now). Paying logs the transaction and moves next_due
+ * on by one period, so several missed periods are paid one at a time.
+ *
+ * An edit takes effect for the first unpaid occurrence on or after its date, so an overdue
+ * occurrence that came before the edit keeps its old amount until it has been paid.
  */
-export async function processDueRecurring(env: Env, userId: number): Promise<number> {
+export async function processDueRecurring(env: Env, userId: number): Promise<void> {
   const { DB } = env;
   const today = iso(new Date());
   const payday = await paydayFor(env, userId);
-
-  // Items that are due, or have a scheduled edit whose date has arrived.
-  const { results } = await DB.prepare(
-    `SELECT id, amount, description, category_id, type, frequency, next_due, due_on_payday,
-            savings_account_id, savings_direction
-       FROM recurring
-      WHERE user_id = ? AND active = 1
-        AND (next_due <= ? OR id IN (
-              SELECT recurring_id FROM recurring_changes
-               WHERE user_id = ? AND applied_at IS NULL AND effective_from <= ?))`,
-  )
-    .bind(userId, today, userId, today)
-    .all<DueRow>();
 
   const { results: changeRows } = await DB.prepare(
     `SELECT id, recurring_id, effective_from, amount, description, due_day
@@ -130,88 +117,47 @@ export async function processDueRecurring(env: Env, userId: number): Promise<num
   )
     .bind(userId, today)
     .all<PendingChange>();
+  if (!changeRows || changeRows.length === 0) return;
 
-  let posted = 0;
+  const { results } = await DB.prepare(
+    `SELECT id, amount, description, frequency, next_due, due_on_payday
+       FROM recurring
+      WHERE user_id = ? AND active = 1
+        AND id IN (SELECT recurring_id FROM recurring_changes
+                    WHERE user_id = ? AND applied_at IS NULL AND effective_from <= ?)`,
+  )
+    .bind(userId, userId, today)
+    .all<DueRow>();
+
   for (const r of results ?? []) {
     const statements: D1PreparedStatement[] = [];
     let nextDue = r.next_due;
     let onPayday = r.due_on_payday;
     let { amount, description } = r;
-    const changes = (changeRows ?? []).filter((c) => c.recurring_id === r.id);
-    // Track the balance locally so several catch-up periods are funded in order.
-    let balance: number | null = null;
+    const changes = changeRows.filter((c) => c.recurring_id === r.id);
 
-    // A scheduled edit takes effect for the first occurrence on or after its date,
-    // so catching up over a pay day posts the old amount before it and the new one after.
-    const applyChanges = (upTo: string) => {
-      while (changes.length > 0 && changes[0].effective_from <= upTo) {
-        const c = changes.shift()!;
-        statements.push(
-          DB.prepare(
-            `UPDATE recurring_changes
-                SET applied_at = ?, old_amount = ?, old_description = ?, old_due_day = ?
-              WHERE id = ? AND user_id = ?`,
-          ).bind(today, amount, description, dueDayOf({ ...r, due_on_payday: onPayday }, nextDue), c.id, userId),
-        );
-        amount = c.amount;
-        description = c.description;
-        if (r.frequency === "monthly" && c.due_day === 0) {
-          onPayday = 1;
-          nextDue = moveToPayday(nextDue, payday, today);
-        } else if (r.frequency === "monthly" && c.due_day) {
-          onPayday = 0;
-          nextDue = moveDueDay(nextDue, c.due_day, today);
-        }
+    while (changes.length > 0 && changes[0].effective_from <= nextDue) {
+      const c = changes.shift()!;
+      statements.push(
+        DB.prepare(
+          `UPDATE recurring_changes
+              SET applied_at = ?, old_amount = ?, old_description = ?, old_due_day = ?
+            WHERE id = ? AND user_id = ?`,
+        ).bind(today, amount, description, dueDayOf({ ...r, due_on_payday: onPayday }, nextDue), c.id, userId),
+      );
+      amount = c.amount;
+      description = c.description;
+      if (r.frequency === "monthly" && c.due_day === 0) {
+        onPayday = 1;
+        nextDue = moveToPayday(nextDue, payday, today);
+      } else if (r.frequency === "monthly" && c.due_day) {
+        onPayday = 0;
+        nextDue = moveDueDay(nextDue, c.due_day, today);
       }
-    };
-
-    // The occurrence just posted, so it can be shown as "logged" for its pay period.
-    const recordPost = (occurrence: string) =>
-      DB.prepare(
-        `INSERT INTO recurring_posts (user_id, recurring_id, transaction_id, occurrence, kind)
-         VALUES (?, ?, last_insert_rowid(), ?, 'auto')`,
-      ).bind(userId, r.id, occurrence);
-
-    for (;;) {
-      applyChanges(nextDue <= today ? nextDue : today);
-      if (nextDue > today) break;
-
-      if (r.savings_account_id) {
-        if (balance === null) {
-          const account = await DB.prepare("SELECT balance FROM savings_accounts WHERE id = ? AND user_id = ?")
-            .bind(r.savings_account_id, userId)
-            .first<{ balance: number }>();
-          balance = account ? account.balance : -1; // -1: account is gone
-        }
-        const withdrawal = r.savings_direction === "withdraw";
-        // Skip an occurrence we can't fund; it is tried again on the next visit.
-        if (balance >= 0 && (!withdrawal || balance >= amount)) {
-          balance += withdrawal ? -amount : amount;
-          statements.push(
-            DB.prepare("UPDATE savings_accounts SET balance = balance + ? WHERE id = ? AND user_id = ?")
-              .bind(withdrawal ? -amount : amount, r.savings_account_id, userId),
-            DB.prepare(
-              `INSERT INTO transactions
-                (user_id, amount, description, category_id, savings_account_id, transaction_kind, type, date)
-               VALUES (?, ?, ?, NULL, ?, 'savings', ?, ?)`,
-            ).bind(userId, amount, description, r.savings_account_id, r.type, nextDue),
-            recordPost(nextDue),
-          );
-          posted++;
-        }
-      } else {
-        statements.push(
-          DB.prepare(
-            "INSERT INTO transactions (user_id, amount, description, category_id, type, date) VALUES (?, ?, ?, ?, ?, ?)",
-          ).bind(userId, amount, description, r.category_id, r.type, nextDue),
-          recordPost(nextDue),
-        );
-        posted++;
-      }
-      nextDue = nextOccurrence({ frequency: r.frequency, due_on_payday: onPayday }, nextDue, payday);
     }
+    if (statements.length === 0) continue;
 
-    // Guarded on the old next_due, so two overlapping requests can't both post the same run.
+    // Guarded on the old next_due, so overlapping requests can't apply the same edit twice.
     statements.push(
       DB.prepare(
         `UPDATE recurring SET next_due = ?, amount = ?, description = ?, due_on_payday = ?
@@ -220,5 +166,4 @@ export async function processDueRecurring(env: Env, userId: number): Promise<num
     );
     await DB.batch(statements);
   }
-  return posted;
 }

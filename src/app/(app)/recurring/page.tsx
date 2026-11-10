@@ -43,7 +43,7 @@ export default function RecurringPage() {
         <div className="flex flex-col gap-6 sm:gap-7">
           <PageHeader
             title="Recurring"
-            subtitle="Each item auto-logs as a transaction on its due date, and catches up if you haven't opened the app."
+            subtitle="Each item stays here, flagged overdue once its date passes, until you pay it."
           />
           <RecurringView data={d} />
         </div>
@@ -212,8 +212,8 @@ function RecurringView({ data: d }: { data: RecurringData }) {
               </div>
             )}
             <p className="m-0 mt-2.5 text-xs text-n-500 [text-wrap:pretty]">
-              Paying early logs the transaction today, charged to the pay you pick, and skips the automatic post on its
-              due date. The period runs from one pay day to the next; a pay day on a weekend moves to the Friday before.
+              Paying logs the transaction today, charged to the pay you pick, and moves the item on to its next
+              date. Unpaid items stay put, marked overdue, after their date. The period runs from one pay day to the next; a pay day on a weekend moves to the Friday before.
             </p>
           </section>
 
@@ -411,8 +411,8 @@ const KINDS = [
 type Kind = (typeof KINDS)[number]["value"];
 
 const HINTS: Record<Kind, string> = {
-  regular: "Auto-logs as a transaction each time it's due.",
-  savings: "Auto-moves money in or out of a savings account.",
+  regular: "Stays on the list until you pay it, even after its due date.",
+  savings: "Stays on the list until you transfer it, even after its due date.",
 };
 
 function AddForm({ categories, savings }: { categories: Category[]; savings: SavingsOption[] }) {
@@ -522,6 +522,18 @@ function paidLabel(post: RecurringPost, period: PayPeriod, payday: number) {
   return `Paid ${paid} · ${month} pay`;
 }
 
+/** An unpaid occurrence whose date has passed. It stays listed until it is paid. */
+const isOverdue = (row: NowRow) => row.status === "due" && row.occurrence < todayLocal();
+
+function OverdueTag() {
+  return (
+    <span className="tag tag-outline text-accent-300">
+      <Icon name="warning" className="mr-1" />
+      Overdue
+    </span>
+  );
+}
+
 function PendingTag({ change }: { change: RecurringChange }) {
   return (
     <span className="tag tag-outline">
@@ -595,7 +607,12 @@ const NowTableRow = memo(function NowTableRow(props: ListProps & { row: NowRow }
           {target(r)}
         </span>
       </td>
-      <td className="text-[13px] text-n-400">{formatWeekday(dateOf(row.occurrence))}</td>
+      <td className="text-[13px] text-n-400">
+        <span className="flex flex-wrap items-center gap-1.5">
+          {formatWeekday(dateOf(row.occurrence))}
+          {isOverdue(row) && <OverdueTag />}
+        </span>
+      </td>
       <td className={`text-right tabular-nums ${shown.type === "income" ? "text-accent-300" : ""}`}>{signed(shown)}</td>
       <td className="text-right">
         <RowStatus {...props} pending={pending} />
@@ -625,6 +642,7 @@ const NowCard = memo(function NowCard(props: ListProps & { row: NowRow }) {
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-5">
         {pending && <PendingTag change={pending} />}
+        {isOverdue(row) && <OverdueTag />}
         {row.status === "due" && (
           <button type="button" className="btn btn-primary !py-1 text-[13px]" onClick={() => props.onPay(row)}>
             <Icon name="check" />
