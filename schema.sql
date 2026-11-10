@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS savings_accounts (
   include_in_net INTEGER NOT NULL DEFAULT 1 CHECK(include_in_net IN (0, 1)),
   add_to_net INTEGER NOT NULL DEFAULT 0 CHECK(add_to_net IN (0, 1)),
   add_to_net_amount REAL NOT NULL DEFAULT 0 CHECK(add_to_net_amount >= 0),
+  add_to_net_all INTEGER NOT NULL DEFAULT 0 CHECK(add_to_net_all IN (0, 1)),
+  add_to_net_keep REAL NOT NULL DEFAULT 0 CHECK(add_to_net_keep >= 0),
   created_at TEXT DEFAULT (datetime('now'))
 );
 

@@ -102,6 +102,14 @@ npm run db:migrate:local-recurring-edits    # local dev database
 npm run db:migrate:remote-recurring-edits   # production database
 ```
 
+"Add to net available" then takes either the whole balance (the All toggle) or everything above an
+amount you choose to leave in the account. That needs one more migration, which converts existing settings:
+
+```bash
+npm run db:migrate:local-net-keep
+npm run db:migrate:remote-net-keep
+```
+
 ## 6. Savings accounts
 
 Open `/savings` to create emergency, holiday, home deposit, retirement, or

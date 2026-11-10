@@ -48,9 +48,9 @@ export const onRequestGet = authed(async ({ request, env }, userId) => {
     )
       .bind(userId)
       .all(),
-    // The slice of each balance the user chose to count toward net available.
+    // What each account adds to net available: all of it, or everything above what the user keeps in it.
     DB.prepare(
-      `SELECT COALESCE(SUM(MIN(balance, add_to_net_amount)), 0) AS total
+      `SELECT COALESCE(SUM(CASE WHEN add_to_net_all = 1 THEN balance ELSE MAX(0, balance - add_to_net_keep) END), 0) AS total
          FROM savings_accounts WHERE user_id = ? AND add_to_net = 1`,
     )
       .bind(userId)

@@ -28,7 +28,9 @@
     "db:migrate:local-nocturne": "wrangler d1 execute budget-db --local --file=./migrations/012_nocturne_categories_drop_payment.sql",
     "db:migrate:remote-nocturne": "wrangler d1 execute budget-db --remote --file=./migrations/012_nocturne_categories_drop_payment.sql",
     "db:migrate:local-jade": "wrangler d1 execute budget-db --local --file=./migrations/013_jade_paper_categories.sql",
-    "db:migrate:remote-jade": "wrangler d1 execute budget-db --remote --file=./migrations/013_jade_paper_categories.sql"
+    "db:migrate:remote-jade": "wrangler d1 execute budget-db --remote --file=./migrations/013_jade_paper_categories.sql",
+    "db:migrate:local-net-keep": "wrangler d1 execute budget-db --local --file=./migrations/014_net_available_keep.sql",
+    "db:migrate:remote-net-keep": "wrangler d1 execute budget-db --remote --file=./migrations/014_net_available_keep.sql"
   },
   "dependencies": {
     "@phosphor-icons/web": "2.1.1",
