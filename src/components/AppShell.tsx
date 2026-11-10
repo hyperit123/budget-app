@@ -15,12 +15,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="ground md:flex">
       {/* Stays put while the page beside it scrolls; phones use the tab bar instead. */}
-      <aside className="elev-sm sticky top-3.5 my-3.5 ml-3.5 hidden h-[calc(100dvh-28px)] min-h-[560px] w-[248px] shrink-0 flex-col self-start rounded-[14px] bg-[color-mix(in_srgb,var(--color-surface)_55%,transparent)] px-3 pb-3 pt-[22px] backdrop-blur-xl md:flex">
+      <aside className="elev-sm sticky top-3.5 my-3.5 ml-3.5 hidden h-[calc(100dvh-28px)] min-h-[560px] w-[248px] shrink-0 flex-col self-start rounded-2xl bg-surface px-3 pb-3 pt-[22px] md:flex">
         <Brand className="!text-2xl px-2.5" />
-        <div className="mx-2.5 mb-2 mt-[30px] text-[10px] uppercase tracking-[0.12em] text-n-500">Your budget</div>
+        <div className="mx-2.5 mb-2 mt-[30px] text-[11px] font-semibold uppercase tracking-[0.1em] text-n-500">Your budget</div>
         <SideNav signedIn={auth.status === "authed"} />
         <div className="flex-1" />
-        <ThemeToggle labelled className="mx-2.5 mb-3 self-start" />
+        <ThemeToggle labelled className="mx-1 mb-3 flex" />
         <div className="rule-top flex items-center gap-3 px-2.5 pt-3.5">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-800 font-semibold uppercase text-accent-100">
             {name.charAt(0)}

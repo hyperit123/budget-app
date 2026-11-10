@@ -30,7 +30,9 @@
     "db:migrate:local-jade": "wrangler d1 execute budget-db --local --file=./migrations/013_jade_paper_categories.sql",
     "db:migrate:remote-jade": "wrangler d1 execute budget-db --remote --file=./migrations/013_jade_paper_categories.sql",
     "db:migrate:local-net-keep": "wrangler d1 execute budget-db --local --file=./migrations/014_net_available_keep.sql",
-    "db:migrate:remote-net-keep": "wrangler d1 execute budget-db --remote --file=./migrations/014_net_available_keep.sql"
+    "db:migrate:remote-net-keep": "wrangler d1 execute budget-db --remote --file=./migrations/014_net_available_keep.sql",
+    "db:migrate:local-jade-pebble": "wrangler d1 execute budget-db --local --file=./migrations/015_jade_pebble_categories.sql",
+    "db:migrate:remote-jade-pebble": "wrangler d1 execute budget-db --remote --file=./migrations/015_jade_pebble_categories.sql"
   },
   "dependencies": {
     "@phosphor-icons/web": "2.1.1",

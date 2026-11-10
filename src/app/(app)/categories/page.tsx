@@ -11,7 +11,7 @@ const KEY = "/api/categories";
 type Data = { categories: Category[] };
 
 // Mid-tones of the Jade Paper ramps that read on both the light and dark ground, as hex because the API stores a hex colour.
-const SWATCHES = ["#2f9a80", "#0c7a63", "#66d0ae", "#7cc4b0", "#df6a37", "#f08a5d", "#87918c", "#65706b"];
+const SWATCHES = ["#a3b88f", "#7b9669", "#5e8c9a", "#6c8480", "#b08a6e", "#c2a85a", "#9c9a86", "#8a8f86"];
 
 export default function CategoriesPage() {
   const state = useApi<Data>(KEY);

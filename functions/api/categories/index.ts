@@ -8,7 +8,7 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
   const body = await readBody(request);
   const name = text(body.name);
   const type = oneOf(body.type, ["expense", "income"] as const) ?? "expense";
-  const color = /^#[0-9a-fA-F]{6}$/.test(text(body.color)) ? text(body.color) : "#2f9a80";
+  const color = /^#[0-9a-fA-F]{6}$/.test(text(body.color)) ? text(body.color) : "#7b9669";
   if (!name) return fail(400, "Give the category a name");
 
   try {

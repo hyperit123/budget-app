@@ -36,7 +36,7 @@ function DueBadge() {
   const end = todayLocal(payPeriod(data.payday).end);
   const due = data.items.filter((r) => r.active && r.next_due < end).length;
   if (due === 0) return null;
-  return <span className="ml-auto rounded-[9px] bg-accent-800 px-2 text-[11px] text-accent-100">{due} due</span>;
+  return <span className="ml-auto rounded-full bg-spend-800 px-2 py-px text-[11.5px] font-semibold text-spend-100">{due} due</span>;
 }
 
 /** The sidebar links, shown from tablet width up. `signedIn` gates the request behind the due badge. */
@@ -63,7 +63,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="rule-top fixed inset-x-0 bottom-0 z-20 flex bg-[color-mix(in_srgb,var(--color-bg)_80%,transparent)] px-1.5 backdrop-blur-md pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface px-1.5 pt-1.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {tabs.map(({ href, label, icon, match }) => {
         const active = match.some((m) => isActive(pathname, m));
@@ -73,10 +73,10 @@ export function TabBar() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex min-h-[50px] flex-1 flex-col items-center justify-center gap-[3px] text-[11px] no-underline ${
-              active ? "text-accent" : "text-n-500"
+              active ? "font-semibold text-accent-300" : "text-n-500"
             }`}
           >
-            <Icon name={icon} className={`text-[22px] ${active ? "[text-shadow:0_0_12px_var(--color-accent)]" : ""}`} />
+            <Icon name={icon} className="text-[22px]" />
             {label}
           </Link>
         );

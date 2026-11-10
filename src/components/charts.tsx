@@ -3,7 +3,7 @@
 import { memo, useState } from "react";
 import { formatCurrency, monthLabel } from "@/lib/format";
 
-// Plain divs, no charting library: every colour is one of the Nocturne tokens.
+// Plain divs, no charting library: every colour is one of the Jade Pebble tokens.
 
 export interface Slice {
   name: string;
@@ -33,10 +33,13 @@ export const CategoryBars = memo(function CategoryBars({ data }: { data: Slice[]
           key={s.name}
           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-[13px] sm:grid-cols-[110px_minmax(0,1fr)_78px]"
         >
-          <span className="truncate text-n-300 sm:col-start-1">{s.name}</span>
-          <span className="text-right tabular-nums sm:col-start-3 sm:row-start-1">{formatCurrency(s.value)}</span>
-          <div className="col-span-2 h-1.5 rounded-[3px] bg-n-900 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-            <div className="h-1.5 rounded-[3px]" style={{ width: `${(s.value / max) * 100}%`, background: s.color }} />
+          <span className="flex min-w-0 items-center gap-2 text-n-300 sm:col-start-1">
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
+            <span className="truncate">{s.name}</span>
+          </span>
+          <span className="text-right font-medium tabular-nums sm:col-start-3 sm:row-start-1">{formatCurrency(s.value)}</span>
+          <div className="col-span-2 h-2 rounded bg-sunken sm:col-span-1 sm:col-start-2 sm:row-start-1">
+            <div className="h-2 rounded" style={{ width: `${(s.value / max) * 100}%`, background: s.color }} />
           </div>
         </li>
       ))}
@@ -74,10 +77,10 @@ export const MonthlyBars = memo(function MonthlyBars({ data }: { data: MonthPoin
         ) : (
           <>
             <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 rounded-sm bg-accent" /> Income
+              <i className="h-2.5 w-2.5 rounded-[3px] bg-accent" /> Income
             </span>
             <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 rounded-sm bg-n-700" /> Spent
+              <i className="h-2.5 w-2.5 rounded-[3px] bg-spend" /> Spent
             </span>
           </>
         )}
@@ -100,16 +103,16 @@ export const MonthlyBars = memo(function MonthlyBars({ data }: { data: MonthPoin
             aria-label={`${monthLabel(d.month)}: income ${formatCurrency(d.income)}, spent ${formatCurrency(d.expense)}`}
             onPointerEnter={mouse(() => setActive(i))}
             onClick={() => setActive((cur) => (cur === i ? null : i))}
-            className={`flex min-w-0 flex-1 items-end justify-center gap-[3px] rounded-t border-0 bg-transparent p-0 transition-colors ${
+            className={`flex min-w-0 flex-1 items-end justify-center gap-1 rounded-t-lg border-0 bg-transparent p-0 transition-colors ${
               active === i ? "!bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)]" : ""
             }`}
           >
             <div
-              className="w-3.5 max-w-[40%] rounded-t-[3px] bg-accent"
+              className="w-3.5 max-w-[40%] rounded-t-[4px] bg-accent"
               style={{ height: `${(d.income / max) * 100}%` }}
             />
             <div
-              className="w-3.5 max-w-[40%] rounded-t-[3px] bg-n-700"
+              className="w-3.5 max-w-[40%] rounded-t-[4px] bg-spend"
               style={{ height: `${(d.expense / max) * 100}%` }}
             />
           </button>

@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Personal budget tracker",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3efe6",
-    theme_color: "#f3efe6",
+    background_color: "#f1f2ef",
+    theme_color: "#f1f2ef",
     icons: [
       // The "any" icons are full-bleed; the maskable ones shrink the artwork into the safe zone so
       // Android's round and squircle masks don't clip the "b".
