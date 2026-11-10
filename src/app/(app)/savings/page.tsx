@@ -232,38 +232,47 @@ const AccountCard = memo(function AccountCard({
   );
 });
 
-/** How much of the balance counts toward net available (and so the daily amount). */
+/**
+ * How much of the balance counts toward net available (and so the daily amount): all of it, or
+ * everything above the amount the user wants left in savings.
+ */
 function NetAmount({ account: a }: { account: SavingsAccount }) {
-  const [amount, setAmount] = useState(a.add_to_net_amount ? String(a.add_to_net_amount) : "");
+  const [all, setAll] = useState(!!a.add_to_net_all);
+  const [keep, setKeep] = useState(a.add_to_net_keep ? String(a.add_to_net_keep) : "");
+  const adds = all ? a.balance : Math.max(0, a.balance - (Number(keep) || 0));
 
   async function save(value: string) {
-    const n = Math.min(a.balance, Math.max(0, Number(value) || 0));
-    setAmount(value === "" ? "" : String(n));
+    const n = Math.max(0, Number(value) || 0);
+    setKeep(value === "" ? "" : String(n));
     try {
-      await patch(`${KEY}/${a.id}`, { add_to_net_amount: n });
+      await patch(`${KEY}/${a.id}`, { add_to_net_keep: n });
     } finally {
       revalidate();
     }
   }
 
   return (
-    <span className="flex items-center gap-1.5 pl-7 sm:pl-0">
-      <input
-        className="input !min-h-[30px] w-24 !px-2 !py-[3px] !text-[13px]"
-        type="number"
-        min="0"
-        max={a.balance}
-        value={amount}
-        placeholder="0"
-        aria-label={`Amount of ${a.name} to add to net available`}
-        onChange={(e) => setAmount(e.target.value)}
-        onBlur={(e) => void save(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      />
-      <span className="text-xs text-n-500">of {formatCurrency(a.balance)}</span>
-      <button type="button" className="btn btn-ghost !text-xs" onClick={() => void save(String(a.balance))}>
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-7 sm:pl-0">
+      <FlagToggle accountId={a.id} flag="add_to_net_all" initial={all} onChange={setAll}>
         All
-      </button>
+      </FlagToggle>
+      {!all && (
+        <span className="flex items-center gap-1.5">
+          <span className="text-xs text-n-500">Leave</span>
+          <input
+            className="input !min-h-[30px] w-24 !px-2 !py-[3px] !text-[13px]"
+            type="number"
+            min="0"
+            value={keep}
+            placeholder="0"
+            aria-label={`Amount to leave in ${a.name}`}
+            onChange={(e) => setKeep(e.target.value)}
+            onBlur={(e) => void save(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </span>
+      )}
+      <span className="text-xs text-n-500">adds {formatCurrency(adds)}</span>
     </span>
   );
 }

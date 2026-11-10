@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk, Newsreader } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import "@phosphor-icons/web/regular";
 import "./globals.css";
 
-const hanken = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-hanken", display: "swap" });
-const newsreader = Newsreader({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-newsreader", display: "swap" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const space = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-space", display: "swap" });
 
 // Runs before the first paint so the page never flashes the wrong theme: the saved choice, else the system's.
-const setTheme = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#0f1613":"#f3efe6")}catch(e){}`;
+const setTheme = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#1b211a":"#f1f2ef")}catch(e){}`;
 
 export const metadata: Metadata = {
   title: "Budget",
@@ -28,13 +28,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f3efe6",
+  themeColor: "#f1f2ef",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // data-theme is set by the script below before React hydrates, so the server markup can't match it.
-    <html lang="en" className={`${hanken.variable} ${newsreader.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${space.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: setTheme }} />
       </head>

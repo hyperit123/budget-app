@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS savings_accounts (
   include_in_net INTEGER NOT NULL DEFAULT 1 CHECK(include_in_net IN (0, 1)),
   add_to_net INTEGER NOT NULL DEFAULT 0 CHECK(add_to_net IN (0, 1)),
   add_to_net_amount REAL NOT NULL DEFAULT 0 CHECK(add_to_net_amount >= 0),
+  add_to_net_all INTEGER NOT NULL DEFAULT 0 CHECK(add_to_net_all IN (0, 1)),
+  add_to_net_keep REAL NOT NULL DEFAULT 0 CHECK(add_to_net_keep >= 0),
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -126,10 +128,10 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 -- Starter categories are shared (user_id NULL) so every account sees them.
 INSERT OR IGNORE INTO categories (user_id, name, type, color) VALUES
-  (NULL, 'Salary', 'income', '#2f9a80'),
-  (NULL, 'Groceries', 'expense', '#df6a37'),
-  (NULL, 'Rent', 'expense', '#7cc4b0'),
-  (NULL, 'Transport', 'expense', '#87918c'),
-  (NULL, 'Subscriptions', 'expense', '#efa47f'),
-  (NULL, 'Fun', 'expense', '#0c7a63'),
-  (NULL, 'Other', 'expense', '#65706b');
+  (NULL, 'Salary', 'income', '#a3b88f'),
+  (NULL, 'Groceries', 'expense', '#7b9669'),
+  (NULL, 'Rent', 'expense', '#5e8c9a'),
+  (NULL, 'Transport', 'expense', '#9c9a86'),
+  (NULL, 'Subscriptions', 'expense', '#b08a6e'),
+  (NULL, 'Fun', 'expense', '#c2a85a'),
+  (NULL, 'Other', 'expense', '#8a8f86');

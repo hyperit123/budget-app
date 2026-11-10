@@ -111,7 +111,10 @@ export interface SavingsAccount {
   include_in_net: number;
   /** 1 when part of the balance counts toward net available. */
   add_to_net: number;
-  add_to_net_amount: number;
+  /** 1 when the whole balance counts toward net available. */
+  add_to_net_all: number;
+  /** Otherwise, how much stays in savings; everything above it counts. */
+  add_to_net_keep: number;
 }
 
 export interface Dashboard {

@@ -6,9 +6,12 @@ import { Icon } from "./ui";
 type Theme = "light" | "dark";
 
 /** Page colours behind the browser chrome, kept in step with --color-bg in globals.css. */
-const CHROME: Record<Theme, string> = { light: "#f3efe6", dark: "#0f1613" };
+const CHROME: Record<Theme, string> = { light: "#f1f2ef", dark: "#1b211a" };
 
-/** Light or dark button. Starts on the system setting; once pressed, the choice is remembered. */
+/**
+ * Light / dark switch. Starts on the system setting; once pressed, the choice is remembered.
+ * `labelled` shows both options side by side (the sidebar); otherwise it is one icon button.
+ */
 export default function ThemeToggle({ className = "", labelled = false }: { className?: string; labelled?: boolean }) {
   // Unknown until mounted: the page's theme is set before React runs (see layout.tsx).
   const [theme, setTheme] = useState<Theme | null>(null);
@@ -17,8 +20,7 @@ export default function ThemeToggle({ className = "", labelled = false }: { clas
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
 
-  function toggle() {
-    const next: Theme = theme === "dark" ? "light" : "dark";
+  function choose(next: Theme) {
     document.documentElement.dataset.theme = next;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", CHROME[next]);
     try {
@@ -31,20 +33,34 @@ export default function ThemeToggle({ className = "", labelled = false }: { clas
 
   const dark = theme === "dark";
 
+  if (labelled) {
+    return (
+      <div role="group" aria-label="Theme" className={`seg ${className}`}>
+        {(["light", "dark"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={theme === t}
+            onClick={() => choose(t)}
+            className="seg-opt flex-1 !text-[13px]"
+          >
+            <Icon name={t === "light" ? "sun" : "moon"} className="text-base" />
+            {t === "light" ? "Light" : "Dark"}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => choose(dark ? "light" : "dark")}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className={
-        labelled
-          ? `btn btn-secondary !px-2.5 !py-1.5 !text-[12.5px] !text-n-400 ${className}`
-          : `btn btn-ghost btn-icon !text-n-500 hover:!text-accent ${className}`
-      }
+      className={`btn btn-ghost btn-icon !text-n-500 hover:!text-accent ${className}`}
     >
-      <Icon name={dark ? "sun" : "moon"} className={labelled ? "text-base" : "text-[20px]"} />
-      {labelled && (dark ? "Light mode" : "Dark mode")}
+      <Icon name={dark ? "sun" : "moon"} className="text-[20px]" />
     </button>
   );
 }

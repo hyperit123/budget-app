@@ -1,61 +1,65 @@
 @tailwind base;
 
 /* ---------------------------------------------------------------------------
-   Jade Paper design system: tokens and component classes (.btn .card .seg .tag
+   Jade Pebble design system: tokens and component classes (.btn .card .seg .tag
    .table .dialog ...). Kept between Tailwind's base and utilities so utility
    classes in the pages can still adjust a component. Retune the look in the
    :root tokens below.
    ------------------------------------------------------------------------ */
-/* Jade Paper — design-system tokens and component classes. Warm paper light theme with a jade accent,
-   plus a deep-green dark theme. Light is the default; the dark set applies under
+/* Jade Pebble — design-system tokens and component classes. Pebble-grey light theme with a forest
+   accent, plus a moss-green dark theme with a pale sage accent. Light is the default; the dark set applies under
    :root[data-theme="dark"], which ThemeToggle and the inline script in layout.tsx manage. */
 
 :root {
   color-scheme: light;
 
-  --color-bg: #f3efe6;
-  --color-surface: #fffcf5;
-  --color-text: #17201d;
-  --color-accent: #0c7a63;
-  --color-accent-2: #c2410c;
-  --color-divider: color-mix(in srgb, #17201d 14%, transparent);
-  --color-scrim: rgba(23, 32, 29, 0.45);
+  --color-bg: #f1f2ef;
+  --color-surface: #ffffff;
+  --color-sunken: #e6e6e6;
+  --color-border: #d9dcd5;
+  --color-text: #232b20;
+  --color-accent: #404e3b;
+  --color-on-accent: #ffffff;
+  --color-accent-2: #6c8480;
+  --color-divider: color-mix(in srgb, #232b20 14%, transparent);
+  --color-scrim: rgba(35, 43, 32, 0.45);
 
   /* Tonal ramps. In both themes step 100 is the strongest ink and 900 the faintest
-     wash, so `tag-accent` (800 fill, 100 text) and the page glow (900) read the same way. */
-  --color-neutral-100: #17201d;
-  --color-neutral-200: #26302c;
-  --color-neutral-300: #3a4541;
-  --color-neutral-400: #4d5854;
-  --color-neutral-500: #65706b;
-  --color-neutral-600: #87918c;
-  --color-neutral-700: #b4bcb7;
-  --color-neutral-800: #d6dbd5;
-  --color-neutral-900: #e7e9e2;
+     wash, so `tag-accent` (800 fill, 100 text) reads the same way in light and dark.
+     accent = money in (forest / pale sage), accent-2 = money out (grey-teal). */
+  --color-neutral-100: #232b20;
+  --color-neutral-200: #2f382c;
+  --color-neutral-300: #3f493b;
+  --color-neutral-400: #4c5748;
+  --color-neutral-500: #55604f;
+  --color-neutral-600: #737d6d;
+  --color-neutral-700: #b5bcb0;
+  --color-neutral-800: #d9dcd5;
+  --color-neutral-900: #e6e6e6;
 
-  --color-accent-100: #032e25;
-  --color-accent-200: #064a3c;
-  --color-accent-300: #0a5f4d;
-  --color-accent-400: #0a6b56;
-  --color-accent-500: #0c7a63;
-  --color-accent-600: #2f9a80;
-  --color-accent-700: #7cc4b0;
-  --color-accent-800: #c3e6da;
-  --color-accent-900: #dcf0e8;
+  --color-accent-100: #1a2117;
+  --color-accent-200: #2a3426;
+  --color-accent-300: #404e3b;
+  --color-accent-400: #55664f;
+  --color-accent-500: #7b9669;
+  --color-accent-600: #97ab89;
+  --color-accent-700: #bac8b1;
+  --color-accent-800: #d6e0cf;
+  --color-accent-900: #e8eee3;
 
-  --color-accent-2-100: #3d1405;
-  --color-accent-2-200: #5c1f08;
-  --color-accent-2-300: #8a2f0c;
-  --color-accent-2-400: #a63a0e;
-  --color-accent-2-500: #c2410c;
-  --color-accent-2-600: #df6a37;
-  --color-accent-2-700: #efa47f;
-  --color-accent-2-800: #f8d3bf;
-  --color-accent-2-900: #fbe6d8;
+  --color-accent-2-100: #1f2b29;
+  --color-accent-2-200: #2f3e3b;
+  --color-accent-2-300: #4a5e5a;
+  --color-accent-2-400: #5b726e;
+  --color-accent-2-500: #6c8480;
+  --color-accent-2-600: #8a9f9b;
+  --color-accent-2-700: #afc0bd;
+  --color-accent-2-800: #d3dedc;
+  --color-accent-2-900: #e6eceb;
 
-  --font-heading: var(--font-newsreader), "Newsreader", Georgia, serif;
-  --font-heading-weight: 500;
-  --font-body: var(--font-hanken), "Hanken Grotesk", system-ui, sans-serif;
+  --font-heading: var(--font-space), "Space Grotesk", system-ui, sans-serif;
+  --font-heading-weight: 600;
+  --font-body: var(--font-inter), "Inter", system-ui, sans-serif;
 
   --space-1: 2.8px;
   --space-2: 5.6px;
@@ -64,60 +68,63 @@
   --space-6: 16.8px;
   --space-8: 22.4px;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 12px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
 
-  /* Elevation — soft ink-tinted shadows on the light ground. */
-  --shadow-sm: 0 0 0 1px #d9ddd6, 0 1px 2px rgba(30, 40, 35, 0.05);
-  --shadow-md: 0 0 0 1px #cdd3cc, 0 8px 24px rgba(30, 40, 35, 0.1);
-  --shadow-lg: 0 0 0 1px #b4bcb7, 0 20px 50px rgba(30, 40, 35, 0.18);
+  /* Elevation — a 1px border does the work; only raised layers get a soft shadow. */
+  --shadow-sm: 0 0 0 1px var(--color-border);
+  --shadow-md: 0 0 0 1px var(--color-border), 0 8px 24px rgba(35, 43, 32, 0.08);
+  --shadow-lg: 0 0 0 1px var(--color-border), 0 20px 50px rgba(35, 43, 32, 0.16);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-bg: #0f1613;
-  --color-surface: #17201c;
-  --color-text: #e8efe9;
-  --color-accent: #3fbf9b;
-  --color-accent-2: #f08a5d;
-  --color-divider: color-mix(in srgb, #e8efe9 14%, transparent);
+  --color-bg: #1b211a;
+  --color-surface: #2b3428;
+  --color-sunken: #343f31;
+  --color-border: #3a4636;
+  --color-text: #eef1eb;
+  --color-accent: #bac8b1;
+  --color-on-accent: #1b211a;
+  --color-accent-2: #6c8480;
+  --color-divider: color-mix(in srgb, #eef1eb 14%, transparent);
   --color-scrim: rgba(0, 0, 0, 0.6);
 
-  --color-neutral-100: #f1f5f2;
-  --color-neutral-200: #dfe6e1;
-  --color-neutral-300: #c6d0ca;
-  --color-neutral-400: #a7b3ac;
-  --color-neutral-500: #87948d;
-  --color-neutral-600: #69766f;
-  --color-neutral-700: #4d5853;
-  --color-neutral-800: #34403a;
-  --color-neutral-900: #222b27;
+  --color-neutral-100: #f2f5ef;
+  --color-neutral-200: #e1e7dc;
+  --color-neutral-300: #cbd5c4;
+  --color-neutral-400: #bac8b1;
+  --color-neutral-500: #9eac96;
+  --color-neutral-600: #85927d;
+  --color-neutral-700: #56634f;
+  --color-neutral-800: #3a4636;
+  --color-neutral-900: #343f31;
 
-  --color-accent-100: #e3f7ef;
-  --color-accent-200: #bfeedd;
-  --color-accent-300: #93e0c6;
-  --color-accent-400: #66d0ae;
-  --color-accent-500: #3fbf9b;
-  --color-accent-600: #2c9a7c;
-  --color-accent-700: #22765f;
-  --color-accent-800: #184f41;
-  --color-accent-900: #0f2e26;
+  --color-accent-100: #eef3ea;
+  --color-accent-200: #d6e0cf;
+  --color-accent-300: #bac8b1;
+  --color-accent-400: #9db08f;
+  --color-accent-500: #7b9669;
+  --color-accent-600: #5f7652;
+  --color-accent-700: #4c5e44;
+  --color-accent-800: #404e3b;
+  --color-accent-900: #2a3426;
 
-  --color-accent-2-100: #fff0e8;
-  --color-accent-2-200: #fdd6c3;
-  --color-accent-2-300: #f9b797;
-  --color-accent-2-400: #f59d76;
-  --color-accent-2-500: #f08a5d;
-  --color-accent-2-600: #c86a41;
-  --color-accent-2-700: #994f30;
-  --color-accent-2-800: #633421;
-  --color-accent-2-900: #2a1912;
+  --color-accent-2-100: #eaf1f0;
+  --color-accent-2-200: #cfddda;
+  --color-accent-2-300: #b5c7c3;
+  --color-accent-2-400: #97aeaa;
+  --color-accent-2-500: #6c8480;
+  --color-accent-2-600: #586e6a;
+  --color-accent-2-700: #465955;
+  --color-accent-2-800: #364644;
+  --color-accent-2-900: #26302f;
 
-  --shadow-sm: 0 0 0 1px #2a3530;
-  --shadow-md: 0 0 0 1px #3a4741, 0 8px 24px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 0 0 1px #4d5853, 0 20px 50px rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 0 0 1px var(--color-border);
+  --shadow-md: 0 0 0 1px var(--color-border), 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 0 0 1px var(--color-border), 0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 body {
@@ -177,7 +184,7 @@ figcaption {
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer; text-decoration: none;
-  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-family: var(--font-body); font-weight: 600;
   font-size: 14px; line-height: 1.2; color: var(--color-text); /* matches the .input's 14px —
      the pair sits side by side in sign-up rows */
   background: transparent; border: 1px solid transparent;
@@ -186,10 +193,10 @@ figcaption {
 }
 .btn svg { display: block; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-primary { color: var(--color-accent); border-color: var(--color-accent); }
-.btn-primary:hover { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
-.btn-primary:active { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
-.btn-secondary { border-color: var(--color-divider); }
+.btn-primary { color: var(--color-on-accent); background: var(--color-accent); border-color: var(--color-accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-text)); }
+.btn-primary:active { background: color-mix(in srgb, var(--color-accent) 76%, var(--color-text)); }
+.btn-secondary { border-color: var(--color-border); background: var(--color-surface); }
 .btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
 .btn-secondary:active { background: color-mix(in srgb, var(--color-text) 14%, transparent); }
 .btn-ghost { color: var(--color-accent); padding-inline: var(--space-1); }
@@ -230,21 +237,22 @@ textarea.input { min-height: 90px; resize: vertical; }
    selected ring follows the curve at the corners and keeps the same thickness all round. */
 .seg {
   display: inline-flex; gap: 2px; padding: 3px;
-  border: 1px solid var(--color-divider); border-radius: var(--radius-md);
+  background: var(--color-sunken); border-radius: var(--radius-md);
 }
 .seg-opt {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 7px 12px; font-size: 13px; cursor: pointer;
+  border: 0; background: transparent; color: inherit; font-family: inherit;
   border-radius: max(2px, calc(var(--radius-md) - 3px));
 }
-.seg-opt:has(input:checked), .seg-opt[aria-current='page'] { color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
-.seg-opt:not(:has(input:checked), [aria-current='page']):hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.seg-opt:has(input:checked), .seg-opt[aria-current='page'], .seg-opt[aria-pressed='true'] { color: var(--color-text); font-weight: 600; background: var(--color-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+.seg-opt:not(:has(input:checked), [aria-current='page'], [aria-pressed='true']):hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
 .seg-opt:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 
 /* — cards — */
 .card {
   display: flex; flex-direction: column; gap: var(--space-2);
-  padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface);
+  padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-surface);
 }
 .card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
 .card-title {
@@ -293,11 +301,10 @@ textarea.input { min-height: 90px; resize: vertical; }
 .side-link i { font-size: 20px; color: var(--color-neutral-500); }
 .side-link:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
 .side-link[aria-current='page'] {
-  color: var(--color-accent); font-weight: 600;
-  background: color-mix(in srgb, var(--color-accent) 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: var(--color-accent-100); font-weight: 600;
+  background: var(--color-accent-800);
 }
-.side-link[aria-current='page'] i { color: var(--color-accent); }
+.side-link[aria-current='page'] i { color: inherit; }
 
 /* — tables — */
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -355,7 +362,7 @@ textarea.input { min-height: 90px; resize: vertical; }
    App-specific additions
    ------------------------------------------------------------------------ */
 
-/* The soft accent glow behind every page. */
+/* The page ground: flat, pinned behind every page. */
 .ground {
   min-height: 100vh;
   background: var(--color-bg);
@@ -368,14 +375,10 @@ textarea.input { min-height: 90px; resize: vertical; }
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(50% 40% at 100% 0%, var(--color-accent-2-900) 0%, transparent 65%),
-    radial-gradient(120% 60% at 0% 0%, var(--color-accent-900) 0%, var(--color-bg) 55%);
+  background: var(--color-bg);
 }
 .ground-auth::before {
-  background:
-    radial-gradient(50% 40% at 100% 0%, var(--color-accent-2-900) 0%, transparent 65%),
-    radial-gradient(70% 70% at 30% 20%, var(--color-accent-900) 0%, var(--color-bg) 60%);
+  background: var(--color-bg);
 }
 
 /* A rule that fades out at both ends, as a background strip. */

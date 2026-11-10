@@ -21,7 +21,7 @@ export function PageHeader({
   return (
     <div className="flex items-center gap-3">
       <div className="mr-auto min-w-0">
-        <h3 className="m-0 text-[25px]">{title}</h3>
+        <h3 className="m-0 text-[28px] sm:text-[30px]">{title}</h3>
         {subtitle && <p className="m-0 mt-1.5 text-sm text-n-400">{subtitle}</p>}
       </div>
       {children}
@@ -46,39 +46,66 @@ export function Panel({
   );
 }
 
-/** A small label over a figure, with an optional icon and a line of detail underneath. */
+/**
+ * A small label over a figure, with an optional icon and a line of detail underneath.
+ * `tone` colours the icon chip (money in or out); `accent` fills the whole card with the
+ * accent colour, for the one figure the page leads with.
+ */
 export function StatCard({
   label,
   value,
   meta,
   icon,
+  tone,
   accent = false,
   breakdown,
+  children,
 }: {
   label: string;
   value: string;
   meta?: string;
   icon?: string;
+  tone?: "income" | "spend";
   accent?: boolean;
   /** Rows that add up to the value, shown under it. */
   breakdown?: { label: string; value: string; sub?: boolean }[];
+  children?: ReactNode;
 }) {
+  const chip = accent
+    ? "bg-[color-mix(in_srgb,var(--color-on-accent)_16%,transparent)]"
+    : tone === "spend"
+      ? "bg-spend-800 text-spend-100"
+      : tone === "income"
+        ? "bg-accent-800 text-accent-100"
+        : "bg-sunken text-n-400";
+
   return (
-    <div className="card elev-sm min-w-0 px-4 py-3.5 sm:px-[18px] sm:py-4">
-      <div className="card-meta">
-        {icon && <Icon name={icon} />}
+    <div
+      className={`card min-w-0 gap-2.5 p-4 sm:p-5 ${accent ? "bg-accent text-on-accent" : "elev-sm"}`}
+    >
+      <div className={`flex items-center gap-2.5 text-[13px] ${accent ? "" : "text-n-500"}`}>
+        {icon && (
+          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-lg ${chip}`}>
+            <Icon name={icon} />
+          </span>
+        )}
         {label}
       </div>
-      <div className={`text-[26px] font-medium tracking-[-0.02em] sm:text-[28px] ${accent ? "text-accent-300" : ""}`}>
+      <div className="font-display text-[28px] font-semibold tabular-nums tracking-[-0.02em] sm:text-[32px]">
         {value}
       </div>
-      {meta && <div className="card-meta">{meta}</div>}
+      {meta && <div className={`text-[12.5px] ${accent ? "" : "text-n-500"}`}>{meta}</div>}
+      {children}
       {breakdown && (
-        <dl className="m-0 mt-2.5 flex flex-col gap-1 border-t border-n-800 pt-2.5 text-xs">
+        <dl
+          className={`m-0 mt-0.5 flex flex-col gap-1 border-t pt-2.5 text-[12.5px] ${
+            accent ? "border-[color-mix(in_srgb,var(--color-on-accent)_22%,transparent)]" : "border-line"
+          }`}
+        >
           {breakdown.map((row) => (
             <div key={row.label} className={`flex justify-between gap-3 ${row.sub ? "pl-3" : ""}`}>
-              <dt className={row.sub ? "text-n-600" : "text-n-400"}>{row.label}</dt>
-              <dd className={`m-0 tabular-nums ${row.sub ? "text-n-500" : "text-n-300"}`}>{row.value}</dd>
+              <dt className={accent ? "" : row.sub ? "text-n-600" : "text-n-400"}>{row.label}</dt>
+              <dd className={`m-0 tabular-nums ${accent ? "" : row.sub ? "text-n-500" : "text-n-300"}`}>{row.value}</dd>
             </div>
           ))}
         </dl>
@@ -325,7 +352,7 @@ export function Note({ children, className = "" }: { children: ReactNode; classN
 export function SectionHead({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div className="mb-3.5 flex items-baseline justify-between gap-3">
-      <h5 className="m-0">{title}</h5>
+      <h5 className="m-0 text-[17px] sm:text-lg">{title}</h5>
       {hint && <span className="text-xs text-n-500">{hint}</span>}
     </div>
   );
