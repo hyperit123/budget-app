@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { put } from "@/lib/api";
-import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
+import { dailyAllowance, formatCurrency, looseCash as looseCashOf, monthStart, netAvailable } from "@/lib/format";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Dashboard } from "@/lib/types";
 import { CategoryBars, MonthlyBars } from "@/components/charts";
@@ -43,9 +43,8 @@ export default function DashboardPage() {
   return (
     <Loaded state={state}>
       {(d) => {
-        // Money not sitting in a savings account: this month's income less spending and savings moves.
-        const looseCash = d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
-        const net = looseCash + d.fromSavings;
+        const looseCash = looseCashOf(d);
+        const net = netAvailable(d);
         const allowance = dailyAllowance(net, d.payday);
         const { cycle } = allowance;
         const spentPercent = d.income > 0 ? Math.round((d.expense / d.income) * 100) : null;

@@ -5,6 +5,7 @@ import { del, post } from "@/lib/api";
 import { setAuthUser } from "@/lib/auth";
 import { revalidate, useApi } from "@/lib/store";
 import type { AccountInfo } from "@/lib/types";
+import LiveNotificationSettings from "@/components/LiveNotificationSettings";
 import { MoreTabs } from "@/components/NavLinks";
 import PasswordInput from "@/components/PasswordInput";
 import SignOutButton from "@/components/SignOutButton";
@@ -43,6 +44,8 @@ export default function AccountPage() {
               <ThemeToggle className="ml-auto md:hidden" />
               <SignOutButton className="md:hidden" />
             </div>
+
+            <LiveNotificationSettings />
 
             <div className="card elev-sm gap-3 px-4 py-[18px] sm:px-5">
               <div className="card-title">Clear old transactions</div>

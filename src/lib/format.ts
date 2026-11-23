@@ -1,3 +1,5 @@
+import type { Dashboard } from "./types";
+
 const currencyFormatter = new Intl.NumberFormat("nb-NO", {
   style: "currency",
   currency: "NOK",
@@ -138,4 +140,14 @@ export function nominalDate(target: Date, payday: number) {
     if (candidate.getDate() === payday && (candidate.getDay() === 0 || candidate.getDay() === 6)) return candidate;
   }
   return null;
+}
+
+/** Money you can spend: this month's income less spending and savings moves, plus what savings add. */
+export function netAvailable(d: Dashboard) {
+  return looseCash(d) + d.fromSavings;
+}
+
+/** Money not sitting in a savings account: this month's income less spending and savings moves. */
+export function looseCash(d: Dashboard) {
+  return d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
 }

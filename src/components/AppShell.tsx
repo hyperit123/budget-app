@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
+import { scheduleLiveRefresh } from "@/lib/liveNotification";
 import Brand from "./Brand";
 import SideNav, { TabBar } from "./NavLinks";
 import SignOutButton from "./SignOutButton";
@@ -11,6 +13,17 @@ import { PageSkeleton } from "./ui";
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth(true);
   const name = auth.user?.email.split("@")[0] ?? "";
+  const authed = auth.status === "authed";
+
+  // Keep the live notification current: on opening the app and on coming back to it
+  // (the per-day figure changes at midnight and recurring items post on their own).
+  useEffect(() => {
+    if (!authed) return;
+    scheduleLiveRefresh(0);
+    const onVisible = () => document.visibilityState === "visible" && scheduleLiveRefresh(0);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [authed]);
 
   return (
     <div className="ground md:flex">

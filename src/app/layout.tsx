@@ -4,7 +4,9 @@ import "@phosphor-icons/web/regular";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const space = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-space", display: "swap" });
+// Loaded as a variable font, like Inter: listing fixed weights made two @font-face rules share one
+// file, which broke the Cloudflare Pages build. The 500 and 600 the design uses are still there.
+const space = Space_Grotesk({ subsets: ["latin"], variable: "--font-space", display: "swap" });
 
 // Runs before the first paint so the page never flashes the wrong theme: the saved choice, else the system's.
 const setTheme = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?"#1b211a":"#f1f2ef")}catch(e){}`;
