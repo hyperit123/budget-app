@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { get } from "./api";
+import { scheduleLiveRefresh } from "./liveNotification";
 
 /**
  * A tiny stale-while-revalidate cache, so moving between tabs shows the last
@@ -70,6 +71,8 @@ function load(key: string): Promise<void> {
 }
 
 export function revalidate(prefix = "") {
+  // Something changed: bring the live notification up to date too.
+  scheduleLiveRefresh();
   for (const [key, e] of entries) {
     if (!key.startsWith(prefix)) continue;
     if (e.subs.size === 0) {

@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { get, setUnauthorizedHandler } from "./api";
+import { clearLiveNotification } from "./liveNotification";
 import { clearCache } from "./store";
 import type { AuthUser } from "./types";
 
@@ -54,7 +55,11 @@ function remembered(): AuthUser | null {
 /** Called after login/signup/logout so the whole page updates immediately. */
 export function setAuthUser(user: AuthUser | null) {
   remember(user);
-  if (!user) clearCache();
+  if (!user) {
+    clearCache();
+    // Don't leave figures on the lock screen once signed out.
+    void clearLiveNotification();
+  }
   publish(user ? { status: "authed", user } : ANON);
 }
 
