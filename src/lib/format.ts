@@ -142,12 +142,15 @@ export function nominalDate(target: Date, payday: number) {
   return null;
 }
 
+/** The dashboard totals the money figures are worked out from. */
+export type Totals = Pick<Dashboard, "income" | "expense" | "savingsDeposits" | "savingsWithdrawals" | "fromSavings">;
+
 /** Money you can spend: this month's income less spending and savings moves, plus what savings add. */
-export function netAvailable(d: Dashboard) {
+export function netAvailable(d: Totals) {
   return looseCash(d) + d.fromSavings;
 }
 
 /** Money not sitting in a savings account: this month's income less spending and savings moves. */
-export function looseCash(d: Dashboard) {
+export function looseCash(d: Totals) {
   return d.income - d.expense - d.savingsDeposits + d.savingsWithdrawals;
 }
