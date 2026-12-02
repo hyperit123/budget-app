@@ -14,13 +14,14 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
 
   const item = await DB.prepare(
     `SELECT id, amount, description, category_id, type, frequency, next_due, due_on_payday,
-            savings_account_id, savings_direction
+            avoid_weekends, due_day, savings_account_id, savings_direction
        FROM recurring WHERE id = ? AND user_id = ?`,
   )
     .bind(id, userId)
     .first<{
       id: number; amount: number; description: string | null; category_id: number | null;
       type: "income" | "expense"; frequency: string; next_due: string; due_on_payday: number;
+      avoid_weekends: number; due_day: number | null;
       savings_account_id: number | null; savings_direction: "deposit" | "withdraw" | null;
     }>();
   if (!item) return fail(404, "Item not found");

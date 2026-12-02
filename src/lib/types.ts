@@ -49,6 +49,10 @@ export interface RecurringItem {
   active: number;
   /** 1 when it is due on pay day instead of a fixed date. */
   due_on_payday: number;
+  /** 1 when an occurrence on a weekend is due the Friday before (monthly and yearly items). */
+  avoid_weekends: number;
+  /** With avoid_weekends: the day of month it is really due; next_due may be the Friday before. */
+  due_day: number | null;
   savings_direction: "deposit" | "withdraw" | null;
   savings_name: string | null;
   category_name: string | null;

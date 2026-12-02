@@ -83,9 +83,10 @@ const dotColor = (r: RecurringItem) => (r.savings_name ? "var(--color-accent)" :
 
 function schedule(r: RecurringItem) {
   const next = formatDayMonth(dateOf(r.next_due));
-  if (r.frequency === "yearly") return `yearly · next ${next}`;
+  const weekdays = r.avoid_weekends && !r.due_on_payday ? " (weekdays)" : "";
+  if (r.frequency === "yearly") return `yearly${weekdays} · next ${next}`;
   if (r.frequency === "weekly") return `weekly · next ${next}`;
-  return `monthly ${r.due_on_payday ? "on pay day" : `on the ${ordinal(currentDay(r) ?? 1)}`} · next ${next}`;
+  return `monthly ${r.due_on_payday ? "on pay day" : `on the ${ordinal(currentDay(r) ?? 1)}${weekdays}`} · next ${next}`;
 }
 
 function RecurringView({ data: d }: { data: RecurringData }) {
@@ -495,6 +496,12 @@ function AddForm({ categories, savings }: { categories: Category[]; savings: Sav
           Add
         </SubmitButton>
       </div>
+
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] text-n-400 sm:min-h-8">
+        <input type="checkbox" name="avoid_weekends" className="check h-5 w-5 shrink-0 sm:h-[15px] sm:w-[15px]" />
+        Avoid weekends: if it lands on a Saturday or Sunday, it&apos;s due the Friday before, like pay day (monthly and
+        yearly)
+      </label>
     </Form>
   );
 }

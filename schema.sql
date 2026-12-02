@@ -49,7 +49,10 @@ CREATE TABLE IF NOT EXISTS recurring (
   active INTEGER DEFAULT 1,
   savings_account_id INTEGER REFERENCES savings_accounts(id) ON DELETE CASCADE,
   savings_direction TEXT CHECK(savings_direction IN ('deposit','withdraw')),
-  due_on_payday INTEGER NOT NULL DEFAULT 0 CHECK(due_on_payday IN (0, 1))
+  due_on_payday INTEGER NOT NULL DEFAULT 0 CHECK(due_on_payday IN (0, 1)),
+  -- 1 = an occurrence on a weekend is due the Friday before; due_day is the day it is anchored to.
+  avoid_weekends INTEGER NOT NULL DEFAULT 0 CHECK(avoid_weekends IN (0, 1)),
+  due_day INTEGER CHECK(due_day BETWEEN 1 AND 31)
 );
 
 CREATE TABLE IF NOT EXISTS savings_accounts (

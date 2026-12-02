@@ -1,13 +1,14 @@
 import {
   authed, categoriesFor, fail, isoDate, json, num, oneOf, readBody, resolveCategoryId, savingsNamesFor, text,
 } from "../_lib";
+import { initialSchedule } from "../_recurring";
 
 const FREQUENCIES = ["weekly", "monthly", "yearly"] as const;
 
 export const onRequestGet = authed(async ({ env }, userId) => {
   const [items, categories, savings, payday, changes, posts] = await Promise.all([
     env.DB.prepare(
-      `SELECT r.id, r.amount, r.description, r.type, r.frequency, r.next_due, r.active, r.due_on_payday,
+      `SELECT r.id, r.amount, r.description, r.type, r.frequency, r.next_due, r.active, r.due_on_payday, r.avoid_weekends, r.due_day,
               r.savings_direction, c.name AS category_name, c.color AS category_color, s.name AS savings_name
          FROM recurring r
          LEFT JOIN categories c ON c.id = r.category_id
@@ -63,11 +64,12 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
   if (!frequency) return fail(400, "Pick a frequency");
 
   const categoryId = await resolveCategoryId(env, num(body.category_id), userId);
+  const s = initialSchedule(isoDate(body.next_due), frequency, body.avoid_weekends);
   await env.DB.prepare(
-    `INSERT INTO recurring (user_id, amount, description, category_id, type, frequency, next_due)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO recurring (user_id, amount, description, category_id, type, frequency, next_due, avoid_weekends, due_day)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(userId, amount, text(body.description), categoryId, type, frequency, isoDate(body.next_due))
+    .bind(userId, amount, text(body.description), categoryId, type, frequency, s.nextDue, s.avoid, s.dueDay)
     .run();
   return json({ ok: true });
 });
