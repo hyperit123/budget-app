@@ -12,6 +12,7 @@ const links = [
   { href: "/transactions", label: "Transactions", icon: "list-bullets" },
   { href: "/recurring", label: "Recurring", icon: "repeat" },
   { href: "/savings", label: "Savings", icon: "piggy-bank" },
+  { href: "/food", label: "Food", icon: "fork-knife" },
   { href: "/categories", label: "Categories", icon: "tag" },
   { href: "/account", label: "Account", icon: "user" },
 ];
@@ -21,6 +22,7 @@ const tabs = [
   { href: "/transactions", label: "Activity", icon: "list-bullets", match: ["/transactions"] },
   { href: "/recurring", label: "Recurring", icon: "repeat", match: ["/recurring"] },
   { href: "/savings", label: "Savings", icon: "piggy-bank", match: ["/savings"] },
+  { href: "/food", label: "Food", icon: "fork-knife", match: ["/food"] },
   { href: "/categories", label: "More", icon: "dots-three-outline", match: ["/categories", "/account"] },
 ];
 

@@ -1,4 +1,5 @@
 import { authed, fail, isoDate, num, oneOf, ok, readBody, text } from "../_lib";
+import { initialSchedule } from "../_recurring";
 
 /** A recurring transfer into or out of a savings account. */
 export const onRequestPost = authed(async ({ request, env }, userId) => {
@@ -16,10 +17,12 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
   if (!account) return fail(404, "Savings account not found");
 
   const withdrawal = direction === "withdraw";
+  const s = initialSchedule(isoDate(body.next_due), frequency, body.avoid_weekends);
   await env.DB.prepare(
     `INSERT INTO recurring
-      (user_id, amount, description, category_id, type, frequency, next_due, savings_account_id, savings_direction)
-     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+      (user_id, amount, description, category_id, type, frequency, next_due, savings_account_id, savings_direction,
+       avoid_weekends, due_day)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       userId,
@@ -27,9 +30,11 @@ export const onRequestPost = authed(async ({ request, env }, userId) => {
       text(body.description) || `${withdrawal ? "Withdrawal from" : "Deposit to"} ${account.name}`,
       withdrawal ? "income" : "expense",
       frequency,
-      isoDate(body.next_due),
+      s.nextDue,
       accountId,
       direction,
+      s.avoid,
+      s.dueDay,
     )
     .run();
   return ok();

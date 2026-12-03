@@ -115,7 +115,11 @@ export function describeChange(c: RecurringChange) {
 
 /** The day of month an item is due on: 0 for pay day. Null when it is not monthly. */
 export const currentDay = (item: RecurringItem) =>
-  item.frequency !== "monthly" ? null : item.due_on_payday ? 0 : Number(item.next_due.slice(8, 10));
+  item.frequency !== "monthly"
+    ? null
+    : item.due_on_payday
+      ? 0
+      : (item.avoid_weekends && item.due_day) || Number(item.next_due.slice(8, 10));
 
 export function EditDialog({
   item,
@@ -141,6 +145,8 @@ export function EditDialog({
   const [amount, setAmount] = useState(String(pending ? pending.amount : item.amount));
   const [dueDay, setDueDay] = useState(String(pending?.due_day ?? day ?? 1));
   const [fromNext, setFromNext] = useState(!!pending);
+  const [avoidWeekends, setAvoidWeekends] = useState(!!item.avoid_weekends);
+  const canAvoid = item.frequency !== "weekly" && !(monthly && dueDay === "0");
 
   const days = [0, ...Array.from({ length: 28 }, (_, i) => i + 1)];
   if (day !== null && !days.includes(day)) days.push(day);
@@ -152,6 +158,7 @@ export function EditDialog({
       description,
       amount: value,
       due_day: monthly ? Number(dueDay) : undefined,
+      avoid_weekends: item.frequency === "weekly" ? undefined : avoidWeekends,
       effective_from: fromNext ? todayLocal(nextPeriod.start) : undefined,
     });
     revalidate();
@@ -199,6 +206,19 @@ export function EditDialog({
               ))}
             </select>
           </Field>
+        )}
+
+        {canAvoid && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] text-n-400 sm:min-h-8">
+            <input
+              type="checkbox"
+              checked={avoidWeekends}
+              onChange={(e) => setAvoidWeekends(e.target.checked)}
+              className="check h-5 w-5 shrink-0 sm:h-[15px] sm:w-[15px]"
+            />
+            Avoid weekends: due the Friday before, like pay day
+            {avoidWeekends !== !!item.avoid_weekends && <span className="text-n-500">· applies now</span>}
+          </label>
         )}
 
         <Field label="Change applies from">
