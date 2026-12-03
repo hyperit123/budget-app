@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { put } from "@/lib/api";
 import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
-import { useApi } from "@/lib/store";
+import { setData, useApi } from "@/lib/store";
 import type { Dashboard, RecurringData, RecurringItem } from "@/lib/types";
 import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
 
@@ -11,13 +12,17 @@ import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
  * Food budget: what is left after fixed costs, spread over the pay period and split
  * into three meals a day. The figures start from the rest of the app (recurring items
  * and the pay day), and any of them can be overridden here without touching that data.
- * Overrides live only in this browser.
+ * Overrides are saved on the account (/api/food), so they follow you between devices.
  */
 
 type FieldKey = "income" | "rent" | "subs" | "other" | "days";
 type Overrides = Partial<Record<FieldKey, string>>;
+type FoodData = { overrides: Overrides };
 
-const STORAGE_KEY = "foodbudget-overrides";
+const FOOD_KEY = "/api/food";
+/** Where overrides lived before they were saved on the account; moved over once, then removed. */
+const LEGACY_STORAGE_KEY = "foodbudget-overrides";
+const SAVE_DELAY_MS = 600;
 
 /** What a recurring item comes to per month. */
 const perMonth = (r: RecurringItem) =>
@@ -49,29 +54,94 @@ function fromRecurring(data: RecurringData) {
   return { income: source(income), rent: source(rent), subs: source(subs), other: source(other) };
 }
 
-function useOverrides() {
-  const [overrides, setOverrides] = useState<Overrides>({});
+type SaveStatus = "saving" | "saved" | "error" | null;
 
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      if (saved && typeof saved === "object") setOverrides(saved);
-    } catch {
-      /* private mode or bad data: start from the app's figures */
-    }
+/**
+ * Edited figures, saved to the account a moment after typing stops. Saves run one at a
+ * time in order, and a pending one is sent straight away when the page is left or hidden.
+ */
+function useOverrides(initial: Overrides) {
+  const [overrides, setOverrides] = useState<Overrides>(initial);
+  const [status, setStatus] = useState<SaveStatus>(null);
+  const pending = useRef<Overrides | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const next = pending.current;
+    if (!next) return;
+    pending.current = null;
+    setStatus("saving");
+    chain.current = chain.current.then(() =>
+      put<FoodData>(FOOD_KEY, { overrides: next }).then(
+        () => setStatus(pending.current ? "saving" : "saved"),
+        () => setStatus("error"),
+      ),
+    );
   }, []);
 
-  const update = (next: Overrides) => {
-    setOverrides(next);
+  // Leaving the tab (or closing the app) mid-edit: send what's pending now. keepalive
+  // lets the request finish even as the page goes away.
+  useEffect(() => {
+    const sendNow = () => {
+      const next = pending.current;
+      if (!next) return;
+      pending.current = null;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      try {
+        void fetch(FOOD_KEY, {
+          method: "PUT",
+          credentials: "same-origin",
+          keepalive: true,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ overrides: next }),
+        });
+      } catch {
+        /* nothing more to do while the page closes */
+      }
+    };
+    const onVisibility = () => document.visibilityState === "hidden" && sendNow();
+    window.addEventListener("pagehide", sendNow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", sendNow);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush(); // moving to another tab inside the app
+    };
+  }, [flush]);
+
+  const update = useCallback(
+    (next: Overrides) => {
+      setOverrides(next);
+      setData<FoodData>(FOOD_KEY, () => ({ overrides: next })); // coming back shows the edit at once
+      pending.current = next;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [flush],
+  );
+
+  // Figures saved in this browser before they were kept on the account: move them over once.
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy === null) return;
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      const saved = JSON.parse(legacy);
+      if (Object.keys(initial).length === 0 && saved && typeof saved === "object" && Object.keys(saved).length > 0) {
+        update(saved);
+      }
     } catch {
-      /* not saved, still works for this visit */
+      /* private mode or bad data: nothing to move */
     }
-  };
+  }, []); // once, on first open
 
   return {
     overrides,
+    status,
     set: (key: FieldKey, value: string) => update({ ...overrides, [key]: value }),
     reset: (key: FieldKey) => {
       const { [key]: _, ...rest } = overrides;
@@ -85,17 +155,32 @@ export default function FoodPage() {
   const [month] = useState(monthStart);
   const recurring = useApi<RecurringData>("/api/recurring");
   const dashboard = useApi<Dashboard>(`/api/dashboard?month=${month}`);
+  const food = useApi<FoodData>(FOOD_KEY);
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Food budget" subtitle="What's left for food after fixed costs, per day and per meal" />
-      <Loaded state={recurring}>{(r) => <Calculator recurring={r} dashboard={dashboard.data} />}</Loaded>
+      <Loaded state={recurring}>
+        {(r) => (
+          <Loaded state={food}>
+            {(f) => <Calculator recurring={r} dashboard={dashboard.data} saved={f.overrides ?? {}} />}
+          </Loaded>
+        )}
+      </Loaded>
     </div>
   );
 }
 
-function Calculator({ recurring, dashboard }: { recurring: RecurringData; dashboard?: Dashboard }) {
-  const { overrides, set, reset, resetAll } = useOverrides();
+function Calculator({
+  recurring,
+  dashboard,
+  saved,
+}: {
+  recurring: RecurringData;
+  dashboard?: Dashboard;
+  saved: Overrides;
+}) {
+  const { overrides, status, set, reset, resetAll } = useOverrides(saved);
   const lines = useMemo(() => fromRecurring(recurring), [recurring]);
   const { cycle } = dailyAllowance(0, recurring.payday);
 
@@ -167,9 +252,17 @@ function Calculator({ recurring, dashboard }: { recurring: RecurringData; dashbo
         {field("other", "Other fixed", "kr", "All other recurring costs and savings deposits", lines.other)}
         {field("days", "Days to cover", "d", `Pay period ${cycle.startLabel} – ${cycle.endLabel}`)}
         <Note>
-          Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here stay on
-          this device and don&apos;t touch your budget.
+          Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here are
+          saved to your account and don&apos;t touch your budget.
         </Note>
+        {status && (
+          <p
+            role={status === "error" ? "alert" : "status"}
+            className={`m-0 text-xs ${status === "error" ? "text-spend-300" : "text-n-500"}`}
+          >
+            {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : "Couldn't save. Your changes will retry on the next edit."}
+          </p>
+        )}
       </section>
 
       <section className="card elev-sm min-w-0 gap-1 p-4 sm:p-5">
