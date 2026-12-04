@@ -1,9 +1,28 @@
 import { authed, json, readBody } from "./_lib";
 
-/** The Food tab's edited figures. Only these keys are kept, each as the text typed in. */
+/**
+ * The Food tab's edits: figures typed over the app's values, and per line the recurring
+ * items taken out of it and the extra items added to it. None of this touches the budget.
+ */
 const KEYS = ["income", "rent", "subs", "other", "days"] as const;
+const LIST_KEYS = ["income", "rent", "subs", "other"] as const;
+const MAX_ITEMS = 50;
 
-function clean(input: unknown): Record<string, string> {
+type Added = { id: string; label: string; amount: number };
+type List = { removed: number[]; added: Added[] };
+/** Week plan: what is planned for each meal ("YYYY-MM-DD:dinner") and meals pooled into one pot. */
+type Pot = { id: string; name: string; slots: string[] };
+type Plan = { meals: Record<string, string>; pots: Pot[] };
+type Food = {
+  overrides: Record<string, string>;
+  lists: Record<string, List>;
+  plan: Plan;
+};
+
+const SLOT = /^\d{4}-\d{2}-\d{2}:(breakfast|lunch|dinner)$/;
+const MAX_SLOTS = 600;
+
+function cleanOverrides(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!input || typeof input !== "object") return out;
   for (const key of KEYS) {
@@ -14,28 +33,121 @@ function clean(input: unknown): Record<string, string> {
   return out;
 }
 
+function cleanList(input: unknown): List | null {
+  if (!input || typeof input !== "object") return null;
+  const { removed, added } = input as Record<string, unknown>;
+  const list: List = {
+    removed: Array.isArray(removed) ? removed.filter((n): n is number => Number.isInteger(n)).slice(0, MAX_ITEMS) : [],
+    added: Array.isArray(added)
+      ? added
+          .filter(
+            (a): a is Added =>
+              !!a &&
+              typeof a === "object" &&
+              typeof a.id === "string" &&
+              a.id.length <= 40 &&
+              typeof a.label === "string" &&
+              typeof a.amount === "number" &&
+              Number.isFinite(a.amount),
+          )
+          .slice(0, MAX_ITEMS)
+          .map((a) => ({
+            id: a.id,
+            label: a.label.slice(0, 60),
+            amount: a.amount,
+          }))
+      : [],
+  };
+  return list.removed.length || list.added.length ? list : null;
+}
+
+function cleanLists(input: unknown): Record<string, List> {
+  const out: Record<string, List> = {};
+  if (!input || typeof input !== "object") return out;
+  for (const key of LIST_KEYS) {
+    const list = cleanList((input as Record<string, unknown>)[key]);
+    if (list) out[key] = list;
+  }
+  return out;
+}
+
+function cleanPlan(input: unknown): Plan {
+  const plan: Plan = { meals: {}, pots: [] };
+  if (!input || typeof input !== "object") return plan;
+  const { meals, pots } = input as Record<string, unknown>;
+  if (meals && typeof meals === "object") {
+    for (const [slot, text] of Object.entries(meals).slice(0, MAX_SLOTS)) {
+      if (SLOT.test(slot) && typeof text === "string" && text.trim()) plan.meals[slot] = text.slice(0, 60);
+    }
+  }
+  if (Array.isArray(pots)) {
+    for (const p of pots.slice(0, MAX_ITEMS)) {
+      if (!p || typeof p !== "object" || typeof p.id !== "string" || p.id.length > 40) continue;
+      const slots = Array.isArray(p.slots)
+        ? p.slots.filter((s: unknown): s is string => typeof s === "string" && SLOT.test(s)).slice(0, 60)
+        : [];
+      if (slots.length)
+        plan.pots.push({
+          id: p.id,
+          name: typeof p.name === "string" ? p.name.slice(0, 60) : "",
+          slots,
+        });
+    }
+  }
+  return plan;
+}
+
+const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length;
+
+/** Reads the stored value: { overrides, lists, plan }, or the older flat object of overrides. */
+function parseStored(raw: string | null | undefined): Food {
+  const parsed = JSON.parse(raw || "{}");
+  if (parsed && typeof parsed === "object" && ("overrides" in parsed || "lists" in parsed || "plan" in parsed)) {
+    return {
+      overrides: cleanOverrides(parsed.overrides),
+      lists: cleanLists(parsed.lists),
+      plan: cleanPlan(parsed.plan),
+    };
+  }
+  return {
+    overrides: cleanOverrides(parsed),
+    lists: {},
+    plan: cleanPlan(null),
+  };
+}
+
 export const onRequestGet = authed(async ({ env }, userId) => {
-  let overrides: Record<string, string> = {};
+  let food: Food = { overrides: {}, lists: {}, plan: cleanPlan(null) };
   try {
     const row = await env.DB.prepare("SELECT food_overrides FROM app_settings WHERE user_id = ?")
       .bind(userId)
       .first<{ food_overrides: string | null }>();
-    overrides = clean(JSON.parse(row?.food_overrides || "{}"));
+    food = parseStored(row?.food_overrides);
   } catch {
     /* bad data, or migration 017 not run yet: fall back to the budget's figures */
   }
-  return json({ overrides });
+  return json(food);
 });
 
-/** Body: { overrides: { income?, rent?, subs?, other?, days? } }. An empty object clears them. */
+/**
+ * Body: { overrides: { income?, rent?, subs?, other?, days? },
+ *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
+ *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[] } }.
+ * Empty objects clear them.
+ */
 export const onRequestPut = authed(async ({ request, env }, userId) => {
-  const overrides = clean((await readBody(request)).overrides);
-  const stored = Object.keys(overrides).length ? JSON.stringify(overrides) : null;
+  const body = await readBody(request);
+  const food: Food = {
+    overrides: cleanOverrides(body.overrides),
+    lists: cleanLists(body.lists),
+    plan: cleanPlan(body.plan),
+  };
+  const empty = !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan);
   await env.DB.prepare(
     `INSERT INTO app_settings (user_id, food_overrides) VALUES (?, ?)
      ON CONFLICT(user_id) DO UPDATE SET food_overrides = excluded.food_overrides`,
   )
-    .bind(userId, stored)
+    .bind(userId, empty ? null : JSON.stringify(food))
     .run();
-  return json({ overrides });
+  return json(food);
 });

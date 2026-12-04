@@ -90,7 +90,7 @@ function schedule(r: RecurringItem) {
 }
 
 function RecurringView({ data: d }: { data: RecurringData }) {
-  const wide = useMediaQuery("(min-width: 640px)");
+  const wide = useMediaQuery("(min-width: 1100px)");
   const period = payPeriod(d.payday);
   const [paying, setPaying] = useState<PayTarget | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -192,11 +192,11 @@ function RecurringView({ data: d }: { data: RecurringData }) {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Description</th>
-                    <th className="w-[170px]">Category / account</th>
+                    <th className="min-w-[140px]">Description</th>
+                    <th className="w-[140px]">Category / account</th>
                     <th className="w-[120px]">Due</th>
                     <th className="w-[120px] text-right">Amount</th>
-                    <th className="w-[270px] text-right">Status</th>
+                    <th className="w-[250px] text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -225,11 +225,11 @@ function RecurringView({ data: d }: { data: RecurringData }) {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Description</th>
-                      <th className="w-[170px]">Category / account</th>
-                      <th className="w-[200px]">Schedule</th>
+                      <th className="min-w-[140px]">Description</th>
+                      <th className="w-[140px]">Category / account</th>
+                      <th className="w-[160px]">Schedule</th>
                       <th className="w-[120px] text-right">Amount</th>
-                      <th className="w-[290px]"></th>
+                      <th className="w-[250px]"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -435,7 +435,7 @@ function AddForm({ categories, savings }: { categories: Category[]; savings: Sav
         <span className="text-xs text-n-500">{HINTS[kind]}</span>
       </div>
 
-      <div className="grid grid-cols-2 items-end gap-2.5 lg:grid-cols-[120px_130px_160px_120px_150px_minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3 2xl:grid-cols-[120px_130px_160px_120px_150px_minmax(0,1fr)_auto]">
         <Field label="Amount">
           <input name="amount" type="number" step="0.01" min="0.01" required className="input" placeholder="0.00" />
         </Field>
@@ -489,10 +489,10 @@ function AddForm({ categories, savings }: { categories: Category[]; savings: Sav
         <Field label="Next due">
           <input name="next_due" type="date" className="input" defaultValue={todayLocal()} />
         </Field>
-        <Field label="Description" className="col-span-2 lg:col-span-1">
+        <Field label="Description" className="col-span-2 sm:col-span-1">
           <input name="description" type="text" className="input" placeholder={isSavings ? "Optional" : "e.g. Rent"} />
         </Field>
-        <SubmitButton icon="plus" className="col-span-2 lg:col-span-1">
+        <SubmitButton icon="plus" className="col-span-2 sm:col-span-1 sm:col-start-3 2xl:col-start-auto">
           Add
         </SubmitButton>
       </div>
