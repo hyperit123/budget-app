@@ -7,7 +7,7 @@
    :root tokens below.
    ------------------------------------------------------------------------ */
 /* Jade Pebble — design-system tokens and component classes. Pebble-grey light theme with a forest
-   accent, plus a moss-green dark theme with a pale sage accent. Light is the default; the dark set applies under
+   accent, plus a near-neutral dark theme with a bright sage accent. Light is the default; the dark set applies under
    :root[data-theme="dark"], which ThemeToggle and the inline script in layout.tsx manage. */
 
 :root {
@@ -81,50 +81,52 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-bg: #1b211a;
-  --color-surface: #2b3428;
-  --color-sunken: #343f31;
-  --color-border: #3a4636;
-  --color-text: #eef1eb;
-  --color-accent: #bac8b1;
-  --color-on-accent: #1b211a;
-  --color-accent-2: #6c8480;
-  --color-divider: color-mix(in srgb, #eef1eb 14%, transparent);
-  --color-scrim: rgba(0, 0, 0, 0.6);
+  /* A near-neutral ground with a clear step up to cards, near-white text and a bright sage
+     accent with dark text on it: the same contrast shape as the light theme. */
+  --color-bg: #111410;
+  --color-surface: #1e231c;
+  --color-sunken: #171a15;
+  --color-border: #434c3f;
+  --color-text: #f4f6f1;
+  --color-accent: #c9d8bd;
+  --color-on-accent: #111410;
+  --color-accent-2: #9fbab5;
+  --color-divider: color-mix(in srgb, #f4f6f1 18%, transparent);
+  --color-scrim: rgba(0, 0, 0, 0.7);
 
-  --color-neutral-100: #f2f5ef;
-  --color-neutral-200: #e1e7dc;
-  --color-neutral-300: #cbd5c4;
-  --color-neutral-400: #bac8b1;
-  --color-neutral-500: #9eac96;
-  --color-neutral-600: #85927d;
-  --color-neutral-700: #56634f;
-  --color-neutral-800: #3a4636;
-  --color-neutral-900: #343f31;
+  --color-neutral-100: #f4f6f1;
+  --color-neutral-200: #e4e8e0;
+  --color-neutral-300: #cdd3c8;
+  --color-neutral-400: #bcc4b6;
+  --color-neutral-500: #aeb7a8;
+  --color-neutral-600: #959e8f;
+  --color-neutral-700: #5e675a;
+  --color-neutral-800: #434c3f;
+  --color-neutral-900: #2c3229;
 
-  --color-accent-100: #eef3ea;
-  --color-accent-200: #d6e0cf;
-  --color-accent-300: #bac8b1;
-  --color-accent-400: #9db08f;
-  --color-accent-500: #7b9669;
-  --color-accent-600: #5f7652;
-  --color-accent-700: #4c5e44;
-  --color-accent-800: #404e3b;
-  --color-accent-900: #2a3426;
+  --color-accent-100: #f1f6ec;
+  --color-accent-200: #dce7d2;
+  --color-accent-300: #c9d8bd;
+  --color-accent-400: #b0c4a0;
+  --color-accent-500: #92ab7f;
+  --color-accent-600: #728c60;
+  --color-accent-700: #55694a;
+  --color-accent-800: #3b4a33;
+  --color-accent-900: #252e21;
 
-  --color-accent-2-100: #eaf1f0;
-  --color-accent-2-200: #cfddda;
-  --color-accent-2-300: #b5c7c3;
-  --color-accent-2-400: #97aeaa;
-  --color-accent-2-500: #6c8480;
-  --color-accent-2-600: #586e6a;
-  --color-accent-2-700: #465955;
-  --color-accent-2-800: #364644;
-  --color-accent-2-900: #26302f;
+  --color-accent-2-100: #edf4f3;
+  --color-accent-2-200: #d2e2df;
+  --color-accent-2-300: #b9d0cc;
+  --color-accent-2-400: #9fbab5;
+  --color-accent-2-500: #84a29d;
+  --color-accent-2-600: #67837e;
+  --color-accent-2-700: #4d625e;
+  --color-accent-2-800: #354543;
+  --color-accent-2-900: #222c2b;
 
   --shadow-sm: 0 0 0 1px var(--color-border);
-  --shadow-md: 0 0 0 1px var(--color-border), 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 0 0 1px var(--color-border), 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 0 0 1px var(--color-border), 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px var(--color-border), 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
 body {

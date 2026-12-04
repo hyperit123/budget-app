@@ -6,7 +6,7 @@ import { Icon } from "./ui";
 type Theme = "light" | "dark";
 
 /** Page colours behind the browser chrome, kept in step with --color-bg in globals.css. */
-const CHROME: Record<Theme, string> = { light: "#f1f2ef", dark: "#1b211a" };
+const CHROME: Record<Theme, string> = { light: "#f1f2ef", dark: "#111410" };
 
 /**
  * Light / dark switch. Starts on the system setting; once pressed, the choice is remembered.
