@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS net_carryover (
 
 CREATE TABLE IF NOT EXISTS app_settings (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
-  payday_of_month INTEGER NOT NULL DEFAULT 12 CHECK(payday_of_month BETWEEN 1 AND 28)
+  payday_of_month INTEGER NOT NULL DEFAULT 12 CHECK(payday_of_month BETWEEN 1 AND 28),
+  food_overrides TEXT
 );
 
 -- Starter categories are shared (user_id NULL) so every account sees them.

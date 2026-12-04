@@ -34,7 +34,9 @@
     "db:migrate:local-jade-pebble": "wrangler d1 execute budget-db --local --file=./migrations/015_jade_pebble_categories.sql",
     "db:migrate:remote-jade-pebble": "wrangler d1 execute budget-db --remote --file=./migrations/015_jade_pebble_categories.sql",
     "db:migrate:local-avoid-weekends": "wrangler d1 execute budget-db --local --file=./migrations/016_recurring_avoid_weekends.sql",
-    "db:migrate:remote-avoid-weekends": "wrangler d1 execute budget-db --remote --file=./migrations/016_recurring_avoid_weekends.sql"
+    "db:migrate:remote-avoid-weekends": "wrangler d1 execute budget-db --remote --file=./migrations/016_recurring_avoid_weekends.sql",
+    "db:migrate:local-food": "wrangler d1 execute budget-db --local --file=./migrations/017_food_overrides.sql",
+    "db:migrate:remote-food": "wrangler d1 execute budget-db --remote --file=./migrations/017_food_overrides.sql"
   },
   "dependencies": {
     "@phosphor-icons/web": "2.1.1",

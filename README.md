@@ -134,3 +134,7 @@ spending, so migration 012 turned those into expenses.)
   applied by `processDueRecurring` in `functions/api/_recurring.ts`.
 - All amounts are unitless — labeled "kr" in the UI, change `kr` in
   `src/lib/format.ts` (and the few labels in `src/app`) for a different currency.
+- The Food tab's edited figures are saved on the account (`app_settings.food_overrides`, via
+  `functions/api/food.ts`), so they follow you between devices. An existing database needs the column once:
+  `npm run db:migrate:remote-food` (and `db:migrate:local-food` for local dev). Until then the tab still
+  works from your budget's figures, but edits can't be saved.

@@ -6,7 +6,9 @@ import { scheduleLiveRefresh } from "./liveNotification";
 
 /**
  * A tiny stale-while-revalidate cache, so moving between tabs shows the last
- * data instantly and quietly refreshes it in the background.
+ * data instantly and quietly refreshes it in the background. What is on screen is
+ * also refetched every few seconds while the app is visible, and right away when it
+ * comes back into view, so changes made on another device show up quickly.
  *
  *  - useApi(key)        reads a key (an API path) and loads it when missing or stale
  *  - revalidate()       after a change: refetch what's on screen, mark the rest stale
@@ -25,17 +27,22 @@ interface Entry {
   at: number;
   inflight: Promise<void> | null;
   dirty: boolean;
+  /** When this device last edited the cached data (setData). */
+  editedAt: number;
   subs: Set<() => void>;
 }
 
 const EMPTY: Snap = { data: undefined, error: null, loading: false };
-const STALE_MS = 30_000;
+/** Opening a page refetches data older than this. */
+const STALE_MS = 5_000;
+/** How often what's on screen is refetched while the app is visible. */
+const POLL_MS = 8_000;
 const entries = new Map<string, Entry>();
 
 function entryFor(key: string): Entry {
   let e = entries.get(key);
   if (!e) {
-    e = { snap: EMPTY, at: 0, inflight: null, dirty: false, subs: new Set() };
+    e = { snap: EMPTY, at: 0, inflight: null, dirty: false, editedAt: 0, subs: new Set() };
     entries.set(key, e);
   }
   return e;
@@ -50,9 +57,15 @@ function load(key: string): Promise<void> {
   const e = entryFor(key);
   if (e.inflight) return e.inflight;
 
+  const startedAt = Date.now();
   publish(e, { ...e.snap, loading: true });
   e.inflight = get<unknown>(key)
     .then((data) => {
+      // Edited here after this request went out: its answer is older than what's shown.
+      if (e.editedAt > startedAt) {
+        publish(e, { ...e.snap, loading: false });
+        return;
+      }
       e.at = Date.now();
       publish(e, { data, error: null, loading: false });
     })
@@ -87,7 +100,9 @@ export function revalidate(prefix = "") {
 
 export function setData<T>(key: string, update: (data: T) => T) {
   const e = entries.get(key);
-  if (e?.snap.data !== undefined) publish(e, { ...e.snap, data: update(e.snap.data as T) });
+  if (e?.snap.data === undefined) return;
+  e.editedAt = Date.now();
+  publish(e, { ...e.snap, data: update(e.snap.data as T) });
 }
 
 export function clearCache() {
@@ -107,7 +122,11 @@ export function useApi<T>(key: string) {
     },
     [e],
   );
-  const snap = useSyncExternalStore(subscribe, () => e.snap, () => EMPTY) as Snap<T>;
+  const snap = useSyncExternalStore(
+    subscribe,
+    () => e.snap,
+    () => EMPTY,
+  ) as Snap<T>;
 
   useEffect(() => {
     if (e.snap.data === undefined || Date.now() - e.at > STALE_MS) void load(key);
@@ -122,12 +141,19 @@ export function useApi<T>(key: string) {
   };
 }
 
-// Coming back to the tab after a while: refresh whatever is on screen.
+/** Refetches what is on screen; with a minimum age, only what is older than that. */
+function refreshVisible(minAge = 0) {
+  if (document.visibilityState !== "visible") return;
+  for (const [key, e] of entries) {
+    if (e.subs.size > 0 && !e.inflight && Date.now() - e.at >= minAge) void load(key);
+  }
+}
+
 if (typeof document !== "undefined") {
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    for (const [key, e] of entries) {
-      if (e.subs.size > 0 && Date.now() - e.at > STALE_MS) void load(key);
-    }
-  });
+  // Coming back to the app (switching tabs, unlocking the phone, back online): refresh at once.
+  document.addEventListener("visibilitychange", () => refreshVisible(1_000));
+  window.addEventListener("focus", () => refreshVisible(1_000));
+  window.addEventListener("online", () => refreshVisible());
+  // While it is open, keep what's on screen in step with other devices.
+  setInterval(() => refreshVisible(POLL_MS - 500), POLL_MS);
 }

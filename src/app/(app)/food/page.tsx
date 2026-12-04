@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { dailyAllowance, formatCurrency, monthStart } from "@/lib/format";
-import { useApi } from "@/lib/store";
+import { put } from "@/lib/api";
+import { dailyAllowance, formatCurrency, monthStart, todayLocal } from "@/lib/format";
+import { setData, useApi } from "@/lib/store";
 import type { Dashboard, RecurringData, RecurringItem } from "@/lib/types";
 import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
 
@@ -11,13 +12,32 @@ import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
  * Food budget: what is left after fixed costs, spread over the pay period and split
  * into three meals a day. The figures start from the rest of the app (recurring items
  * and the pay day), and any of them can be overridden here without touching that data.
- * Overrides live only in this browser.
+ * Overrides are saved on the account (/api/food), so they follow you between devices.
  */
 
 type FieldKey = "income" | "rent" | "subs" | "other" | "days";
+type ListKey = Exclude<FieldKey, "days">;
 type Overrides = Partial<Record<FieldKey, string>>;
+/** An item added to a line on this page only. */
+type AddedItem = { id: string; label: string; amount: number };
+/** Changes to a line's list: recurring items taken out (by id) and items added. */
+type LineEdit = { removed: number[]; added: AddedItem[] };
+type Lists = Partial<Record<ListKey, LineEdit>>;
+type Meal = "breakfast" | "lunch" | "dinner";
+/** A meal on a day: "YYYY-MM-DD:dinner". */
+type Slot = string;
+/** Meals pooled into one amount to spend together, e.g. a big shop for three dinners. */
+type Pot = { id: string; name: string; slots: Slot[] };
+type Plan = { meals: Record<Slot, string>; pots: Pot[] };
+type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan };
 
-const STORAGE_KEY = "foodbudget-overrides";
+const EMPTY_PLAN: Plan = { meals: {}, pots: [] };
+const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+const FOOD_KEY = "/api/food";
+/** Where overrides lived before they were saved on the account; moved over once, then removed. */
+const LEGACY_STORAGE_KEY = "foodbudget-overrides";
+const SAVE_DELAY_MS = 600;
 
 /** What a recurring item comes to per month. */
 const perMonth = (r: RecurringItem) =>
@@ -25,59 +45,211 @@ const perMonth = (r: RecurringItem) =>
 
 const isCategory = (r: RecurringItem, name: string) => r.category_name?.trim().toLowerCase() === name;
 
-interface Source {
-  value: number;
-  items: { label: string; amount: number }[];
+interface SourceItem {
+  /** "r<id>" for a recurring item, the added item's own id otherwise. */
+  key: string;
+  label: string;
+  amount: number;
+  recurringId?: number;
 }
 
-const source = (items: RecurringItem[]): Source => ({
-  value: items.reduce((sum, r) => sum + perMonth(r), 0),
-  items: items.map((r) => ({
-    label: r.description || r.savings_name || r.category_name || "Untitled",
-    amount: perMonth(r),
-  })),
+interface Source {
+  value: number;
+  /** What counts towards the line. */
+  items: SourceItem[];
+  /** Recurring items taken out of the line on this page. */
+  removed: SourceItem[];
+}
+
+const recurringItem = (r: RecurringItem): SourceItem => ({
+  key: `r${r.id}`,
+  label: r.description || r.savings_name || r.category_name || "Untitled",
+  amount: perMonth(r),
+  recurringId: r.id,
 });
 
-/** Splits the active recurring items into the calculator's lines. */
-function fromRecurring(data: RecurringData) {
+const source = (items: RecurringItem[], edit?: LineEdit): Source => {
+  const removed = new Set(edit?.removed ?? []);
+  const kept = items.filter((r) => !removed.has(r.id)).map(recurringItem);
+  const added = (edit?.added ?? []).map((a) => ({
+    key: a.id,
+    label: a.label,
+    amount: a.amount,
+  }));
+  const all = [...kept, ...added];
+  return {
+    value: all.reduce((sum, it) => sum + it.amount, 0),
+    items: all,
+    removed: items.filter((r) => removed.has(r.id)).map(recurringItem),
+  };
+};
+
+/** Splits the active recurring items into the calculator's lines, with this page's list edits. */
+function fromRecurring(data: RecurringData, lists: Lists) {
   const active = data.items.filter((r) => r.active);
   const income = active.filter((r) => r.type === "income" && !r.savings_direction);
   const expenses = active.filter((r) => r.type === "expense");
   const rent = expenses.filter((r) => isCategory(r, "rent"));
   const subs = expenses.filter((r) => isCategory(r, "subscriptions"));
   const other = expenses.filter((r) => !rent.includes(r) && !subs.includes(r));
-  return { income: source(income), rent: source(rent), subs: source(subs), other: source(other) };
+  return {
+    income: source(income, lists.income),
+    rent: source(rent, lists.rent),
+    subs: source(subs, lists.subs),
+    other: source(other, lists.other),
+  };
 }
 
-function useOverrides() {
-  const [overrides, setOverrides] = useState<Overrides>({});
+type SaveStatus = "saving" | "saved" | "error" | null;
 
+/**
+ * Edited figures, saved to the account a moment after typing stops. Saves run one at a
+ * time in order, and a pending one is sent straight away when the page is left or hidden.
+ */
+const normalize = (f: FoodData): FoodData => ({
+  overrides: f.overrides ?? {},
+  lists: f.lists ?? {},
+  plan: f.plan ?? EMPTY_PLAN,
+});
+
+function useFoodEdits(saved: FoodData) {
+  const initial = normalize(saved);
+  const [data, setLocal] = useState<FoodData>(initial);
+  const { overrides } = data;
+  const lists = data.lists ?? {};
+  const plan = data.plan ?? EMPTY_PLAN;
+  const [status, setStatus] = useState<SaveStatus>(null);
+  const pending = useRef<FoodData | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  /** Saves sent and not yet answered. */
+  const saving = useRef(0);
+
+  // Newer data from the server (an edit on another device): show it, unless an edit made
+  // here is still waiting to be saved; that one wins and is sent shortly.
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      if (saved && typeof saved === "object") setOverrides(saved);
-    } catch {
-      /* private mode or bad data: start from the app's figures */
-    }
+    if (pending.current || saving.current) return;
+    setLocal(normalize(saved));
+  }, [saved]);
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const next = pending.current;
+    if (!next) return;
+    pending.current = null;
+    setStatus("saving");
+    saving.current++;
+    chain.current = chain.current.then(() =>
+      put<FoodData>(FOOD_KEY, next)
+        .then(
+          () => setStatus(pending.current ? "saving" : "saved"),
+          () => setStatus("error"),
+        )
+        .finally(() => saving.current--),
+    );
   }, []);
 
-  const update = (next: Overrides) => {
-    setOverrides(next);
+  // Leaving the tab (or closing the app) mid-edit: send what's pending now. keepalive
+  // lets the request finish even as the page goes away.
+  useEffect(() => {
+    const sendNow = () => {
+      const next = pending.current;
+      if (!next) return;
+      pending.current = null;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      try {
+        void fetch(FOOD_KEY, {
+          method: "PUT",
+          credentials: "same-origin",
+          keepalive: true,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(next),
+        });
+      } catch {
+        /* nothing more to do while the page closes */
+      }
+    };
+    const onVisibility = () => document.visibilityState === "hidden" && sendNow();
+    window.addEventListener("pagehide", sendNow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", sendNow);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush(); // moving to another tab inside the app
+    };
+  }, [flush]);
+
+  const update = useCallback(
+    (next: FoodData) => {
+      setLocal(next);
+      setData<FoodData>(FOOD_KEY, () => next); // coming back shows the edit at once
+      pending.current = next;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [flush],
+  );
+
+  // Figures saved in this browser before they were kept on the account: move them over once.
+  useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy === null) return;
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      const saved = JSON.parse(legacy);
+      if (
+        Object.keys(initial.overrides).length === 0 &&
+        saved &&
+        typeof saved === "object" &&
+        Object.keys(saved).length > 0
+      ) {
+        update({ ...initial, overrides: saved });
+      }
     } catch {
-      /* not saved, still works for this visit */
+      /* private mode or bad data: nothing to move */
     }
+  }, []); // once, on first open
+
+  const editList = (key: ListKey, change: (edit: LineEdit) => LineEdit) => {
+    const next = change(lists[key] ?? { removed: [], added: [] });
+    const { [key]: _, ...rest } = lists;
+    update({
+      ...data,
+      lists: next.removed.length || next.added.length ? { ...rest, [key]: next } : rest,
+    });
   };
 
   return {
     overrides,
-    set: (key: FieldKey, value: string) => update({ ...overrides, [key]: value }),
+    lists,
+    plan,
+    status,
+    set: (key: FieldKey, value: string) => update({ ...data, overrides: { ...overrides, [key]: value } }),
     reset: (key: FieldKey) => {
       const { [key]: _, ...rest } = overrides;
-      update(rest);
+      update({ ...data, overrides: rest });
     },
-    resetAll: () => update({}),
+    /** Back to the budget's figures and lists; the meal plan is kept. */
+    resetAll: () => update({ ...data, overrides: {}, lists: {} }),
+    setPlan: (next: Plan) => update({ ...data, plan: next }),
+    removeItem: (key: ListKey, item: SourceItem) =>
+      editList(key, (e) =>
+        item.recurringId !== undefined
+          ? { ...e, removed: [...e.removed, item.recurringId] }
+          : { ...e, added: e.added.filter((a) => a.id !== item.key) },
+      ),
+    restoreItem: (key: ListKey, recurringId: number) =>
+      editList(key, (e) => ({
+        ...e,
+        removed: e.removed.filter((id) => id !== recurringId),
+      })),
+    addItem: (key: ListKey, label: string, amount: number) =>
+      editList(key, (e) => ({
+        ...e,
+        added: [...e.added, { id: newId(), label, amount }],
+      })),
   };
 }
 
@@ -85,22 +257,37 @@ export default function FoodPage() {
   const [month] = useState(monthStart);
   const recurring = useApi<RecurringData>("/api/recurring");
   const dashboard = useApi<Dashboard>(`/api/dashboard?month=${month}`);
+  const food = useApi<FoodData>(FOOD_KEY);
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Food budget" subtitle="What's left for food after fixed costs, per day and per meal" />
-      <Loaded state={recurring}>{(r) => <Calculator recurring={r} dashboard={dashboard.data} />}</Loaded>
+      <Loaded state={recurring}>
+        {(r) => (
+          <Loaded state={food}>{(f) => <Calculator recurring={r} dashboard={dashboard.data} saved={f} />}</Loaded>
+        )}
+      </Loaded>
     </div>
   );
 }
 
-function Calculator({ recurring, dashboard }: { recurring: RecurringData; dashboard?: Dashboard }) {
-  const { overrides, set, reset, resetAll } = useOverrides();
-  const lines = useMemo(() => fromRecurring(recurring), [recurring]);
+function Calculator({
+  recurring,
+  dashboard,
+  saved,
+}: {
+  recurring: RecurringData;
+  dashboard?: Dashboard;
+  saved: FoodData;
+}) {
+  const { overrides, lists, plan, status, set, reset, resetAll, setPlan, removeItem, restoreItem, addItem } =
+    useFoodEdits(saved);
+  const lines = useMemo(() => fromRecurring(recurring, lists), [recurring, lists]);
   const { cycle } = dailyAllowance(0, recurring.payday);
 
   // With no recurring income set up, fall back to what has come in this month.
-  const incomeFromMonth = lines.income.value === 0 && (dashboard?.income ?? 0) > 0;
+  const incomeFromMonth =
+    lines.income.items.length === 0 && lines.income.removed.length === 0 && (dashboard?.income ?? 0) > 0;
   const appValues: Record<FieldKey, number> = {
     income: incomeFromMonth ? dashboard!.income : lines.income.value,
     rent: lines.rent.value,
@@ -122,7 +309,7 @@ function Calculator({ recurring, dashboard }: { recurring: RecurringData; dashbo
   const perDay = left / days;
   const perMeal = perDay / 3;
   const negative = left < 0;
-  const anyOverride = Object.keys(overrides).length > 0;
+  const anyOverride = Object.keys(overrides).length > 0 || Object.keys(lists).length > 0;
 
   const field = (key: FieldKey, label: string, unit: string, hint: string, detail?: Source) => (
     <InputRow
@@ -136,93 +323,119 @@ function Calculator({ recurring, dashboard }: { recurring: RecurringData; dashbo
       onChange={(v) => set(key, v)}
       onReset={() => reset(key)}
       detail={detail}
+      listEdit={
+        detail && key !== "days"
+          ? {
+              onRemove: (item) => removeItem(key, item),
+              onRestore: (id) => restoreItem(key, id),
+              onAdd: (label, amount) => addItem(key, label, amount),
+            }
+          : undefined
+      }
     />
   );
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
-      <section className="card elev-sm min-w-0 gap-4 p-4 sm:p-5">
-        <SectionHead
-          title="Your month"
-          hint={
-            anyOverride ? (
-              <button type="button" onClick={resetAll} className="btn btn-ghost !min-h-0 !p-0 text-xs">
-                <Icon name="arrow-counter-clockwise" />
-                Use app values
-              </button>
-            ) : (
-              "From your budget"
-            )
-          }
-        />
-        {field(
-          "income",
-          "Money coming in",
-          "kr",
-          incomeFromMonth ? "Income logged this month" : "Recurring income per month",
-          incomeFromMonth ? undefined : lines.income,
-        )}
-        {field("rent", "Rent", "kr", "Recurring items in Rent", lines.rent)}
-        {field("subs", "Subscriptions", "kr", "Recurring items in Subscriptions", lines.subs)}
-        {field("other", "Other fixed", "kr", "All other recurring costs and savings deposits", lines.other)}
-        {field("days", "Days to cover", "d", `Pay period ${cycle.startLabel} – ${cycle.endLabel}`)}
-        <Note>
-          Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here stay on
-          this device and don&apos;t touch your budget.
-        </Note>
-      </section>
+    <>
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
+        <section className="card elev-sm min-w-0 gap-4 p-4 sm:p-5">
+          <SectionHead
+            title="Your month"
+            hint={
+              anyOverride ? (
+                <button type="button" onClick={resetAll} className="btn btn-ghost !min-h-0 !p-0 text-xs">
+                  <Icon name="arrow-counter-clockwise" />
+                  Use app values
+                </button>
+              ) : (
+                "From your budget"
+              )
+            }
+          />
+          {field(
+            "income",
+            "Money coming in",
+            "kr",
+            incomeFromMonth ? "Income logged this month" : "Recurring income per month",
+            incomeFromMonth ? undefined : lines.income,
+          )}
+          {field("rent", "Rent", "kr", "Recurring items in Rent", lines.rent)}
+          {field("subs", "Subscriptions", "kr", "Recurring items in Subscriptions", lines.subs)}
+          {field("other", "Other fixed", "kr", "All other recurring costs and savings deposits", lines.other)}
+          {field("days", "Days to cover", "d", `Pay period ${cycle.startLabel} – ${cycle.endLabel}`)}
+          <Note>
+            Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here are
+            saved to your account and don&apos;t touch your budget.
+          </Note>
+          {status && (
+            <p
+              role={status === "error" ? "alert" : "status"}
+              className={`m-0 text-xs ${status === "error" ? "text-spend-300" : "text-n-500"}`}
+            >
+              {status === "saving"
+                ? "Saving…"
+                : status === "saved"
+                  ? "Saved"
+                  : "Couldn't save. Your changes will retry on the next edit."}
+            </p>
+          )}
+        </section>
 
-      <section className="card elev-sm min-w-0 gap-1 p-4 sm:p-5">
-        <div className="flex justify-between py-1.5 text-sm text-n-500">
-          <span>Total fixed costs</span>
-          <b className="font-semibold tabular-nums text-ink">{formatCurrency(fixed)}</b>
-        </div>
-        <div className="flex justify-between py-1.5 text-sm text-n-500">
-          <span>Left for the period</span>
-          <b className={`font-semibold tabular-nums ${negative ? "text-spend-300" : "text-ink"}`}>
-            {formatCurrency(left)}
-          </b>
-        </div>
-
-        <div className="py-4 text-center">
-          <div className="text-xs font-semibold uppercase tracking-[0.1em] text-accent-300">Food per day</div>
-          <div
-            className={`mt-1.5 font-display text-[48px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[60px] ${
-              negative ? "text-spend-300" : ""
-            }`}
-          >
-            {formatCurrency(perDay)}
+        <section className="card elev-sm min-w-0 gap-1 p-4 sm:p-5">
+          <div className="flex justify-between py-1.5 text-sm text-n-500">
+            <span>Total fixed costs</span>
+            <b className="font-semibold tabular-nums text-ink">{formatCurrency(fixed)}</b>
           </div>
-          <div className="mt-1.5 text-[13px] text-n-500">over {days} {days === 1 ? "day" : "days"}</div>
-        </div>
+          <div className="flex justify-between py-1.5 text-sm text-n-500">
+            <span>Left for the period</span>
+            <b className={`font-semibold tabular-nums ${negative ? "text-spend-300" : "text-ink"}`}>
+              {formatCurrency(left)}
+            </b>
+          </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          {[
-            { label: "Breakfast", icon: "coffee" },
-            { label: "Lunch", icon: "bowl-food" },
-            { label: "Dinner", icon: "fork-knife" },
-          ].map((m) => (
-            <div key={m.label} className="rounded-xl bg-sunken px-1.5 py-3 text-center">
-              <Icon name={m.icon} className="text-lg text-n-500" />
-              <div
-                className={`mt-1 font-display text-lg font-semibold tabular-nums sm:text-xl ${
-                  negative ? "text-spend-300" : ""
-                }`}
-              >
-                {formatCurrency(perMeal)}
-              </div>
-              <div className="text-xs text-n-500">{m.label}</div>
+          <div className="py-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-[0.1em] text-accent-300">Food per day</div>
+            <div
+              className={`mt-1.5 font-display text-[48px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[60px] ${
+                negative ? "text-spend-300" : ""
+              }`}
+            >
+              {formatCurrency(perDay)}
             </div>
-          ))}
-        </div>
+            <div className="mt-1.5 text-[13px] text-n-500">
+              over {days} {days === 1 ? "day" : "days"}
+            </div>
+          </div>
 
-        {negative && (
-          <p role="alert" className="m-0 mt-3 text-center text-[13px] text-spend-300">
-            Fixed costs are higher than income.
-          </p>
-        )}
-      </section>
-    </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {[
+              { label: "Breakfast", icon: "coffee" },
+              { label: "Lunch", icon: "bowl-food" },
+              { label: "Dinner", icon: "fork-knife" },
+            ].map((m) => (
+              <div key={m.label} className="rounded-xl bg-sunken px-1.5 py-3 text-center">
+                <Icon name={m.icon} className="text-lg text-n-500" />
+                <div
+                  className={`mt-1 font-display text-lg font-semibold tabular-nums sm:text-xl ${
+                    negative ? "text-spend-300" : ""
+                  }`}
+                >
+                  {formatCurrency(perMeal)}
+                </div>
+                <div className="text-xs text-n-500">{m.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {negative && (
+            <p role="alert" className="m-0 mt-3 text-center text-[13px] text-spend-300">
+              Fixed costs are higher than income.
+            </p>
+          )}
+        </section>
+      </div>
+      <MealPlan plan={plan} perMeal={perMeal} onChange={setPlan} />
+    </>
   );
 }
 
@@ -236,6 +449,7 @@ function InputRow({
   onChange,
   onReset,
   detail,
+  listEdit,
 }: {
   id: string;
   label: string;
@@ -246,8 +460,23 @@ function InputRow({
   onChange: (value: string) => void;
   onReset: () => void;
   detail?: Source;
+  listEdit?: {
+    onRemove: (item: SourceItem) => void;
+    onRestore: (recurringId: number) => void;
+    onAdd: (label: string, amount: number) => void;
+  };
 }) {
   const [open, setOpen] = useState(false);
+  const [newLabel, setNewLabel] = useState("");
+  const [newAmount, setNewAmount] = useState("");
+  const amountValue = parseFloat(newAmount);
+  const canAdd = newLabel.trim() !== "" && Number.isFinite(amountValue);
+  const submitNew = () => {
+    if (!canAdd || !listEdit) return;
+    listEdit.onAdd(newLabel.trim(), amountValue);
+    setNewLabel("");
+    setNewAmount("");
+  };
   const overridden = override !== undefined;
   const shown = overridden ? override : String(Math.round(appValue));
   const appLabel = unit === "kr" ? formatCurrency(appValue) : `${appValue} days`;
@@ -276,28 +505,498 @@ function InputRow({
         ) : (
           <span>{hint}</span>
         )}
-        {detail && detail.items.length > 0 && (
+        {detail && (detail.items.length > 0 || detail.removed.length > 0 || listEdit) && (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
             className="btn btn-ghost ml-auto !min-h-0 !p-0 text-xs"
           >
-            {detail.items.length} {detail.items.length === 1 ? "item" : "items"}
+            {detail.items.length === 0 && listEdit
+              ? "Add items"
+              : `${detail.items.length} ${detail.items.length === 1 ? "item" : "items"}`}
             <Icon name={open ? "caret-up" : "caret-down"} />
           </button>
         )}
       </div>
       {open && detail && (
         <ul className="m-0 mt-2 list-none rounded-lg bg-sunken p-0 px-3 py-1.5 text-[13px]">
-          {detail.items.map((it, i) => (
-            <li key={i} className="flex justify-between gap-3 py-1">
-              <span className="min-w-0 truncate text-n-400">{it.label}</span>
+          {detail.items.map((it) => (
+            <li key={it.key} className="flex items-center justify-between gap-3 py-1">
+              <span className="min-w-0 flex-1 truncate text-n-400">
+                {it.label}
+                {it.recurringId === undefined && <span className="ml-1.5 text-xs text-n-500">(added)</span>}
+              </span>
               <span className="tabular-nums text-n-300">{formatCurrency(it.amount)}</span>
+              {listEdit && (
+                <button
+                  type="button"
+                  onClick={() => listEdit.onRemove(it)}
+                  aria-label={`Remove ${it.label}`}
+                  title="Remove"
+                  className="btn btn-ghost !min-h-0 !p-0.5 text-n-500"
+                >
+                  <Icon name="x" />
+                </button>
+              )}
             </li>
           ))}
+          {detail.removed.map((it) => (
+            <li key={it.key} className="flex items-center justify-between gap-3 py-1 opacity-60">
+              <span className="min-w-0 flex-1 truncate text-n-500 line-through">{it.label}</span>
+              <span className="tabular-nums text-n-500 line-through">{formatCurrency(it.amount)}</span>
+              {listEdit && it.recurringId !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => listEdit.onRestore(it.recurringId!)}
+                  aria-label={`Put back ${it.label}`}
+                  title="Put back"
+                  className="btn btn-ghost !min-h-0 !p-0.5 text-n-500"
+                >
+                  <Icon name="arrow-counter-clockwise" />
+                </button>
+              )}
+            </li>
+          ))}
+          {listEdit && (
+            <li className="py-1.5">
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitNew();
+                }}
+              >
+                <input
+                  aria-label={`New ${label.toLowerCase()} item name`}
+                  placeholder="Name"
+                  value={newLabel}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                  maxLength={60}
+                  className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
+                />
+                <input
+                  aria-label={`New ${label.toLowerCase()} item amount per month`}
+                  placeholder="kr/mo"
+                  type="number"
+                  inputMode="decimal"
+                  value={newAmount}
+                  onChange={(e) => setNewAmount(e.target.value)}
+                  className="input !min-h-0 w-24 !py-1 text-[13px] tabular-nums"
+                />
+                <button type="submit" disabled={!canAdd} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+                  <Icon name="plus" />
+                  Add
+                </button>
+              </form>
+            </li>
+          )}
         </ul>
       )}
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- meal plan */
+
+const MEALS: { key: Meal; label: string; plural: string; icon: string }[] = [
+  { key: "breakfast", label: "Breakfast", plural: "Breakfasts", icon: "coffee" },
+  { key: "lunch", label: "Lunch", plural: "Lunches", icon: "bowl-food" },
+  { key: "dinner", label: "Dinner", plural: "Dinners", icon: "fork-knife" },
+];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const dateKey = (d: Date) => todayLocal(d);
+const slotOf = (d: Date, meal: Meal): Slot => `${dateKey(d)}:${meal}`;
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** Monday of the week d is in. */
+const weekStart = (d: Date) => addDays(d, -((d.getDay() + 6) % 7));
+const slotDate = (slot: Slot) => {
+  const [y, m, d] = slot.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const shortDay = (d: Date) =>
+  d.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+/** "Wed 4 – Fri 6 Dec · 6 meals" */
+function describeSlots(slots: Slot[]) {
+  const days = [...new Set(slots.map((s) => s.slice(0, 10)))].sort();
+  const first = slotDate(days[0]);
+  const last = slotDate(days[days.length - 1]);
+  const range = days.length === 1 ? shortDay(first) : `${shortDay(first)} – ${shortDay(last)}`;
+  return `${range} · ${slots.length} ${slots.length === 1 ? "meal" : "meals"}`;
+}
+
+/**
+ * Plan meals by week or by month, and pool several meals' money into one pot to spend
+ * together (a bigger shop for three dinners, say). Pots grow and shrink with the per-meal figure.
+ */
+function MealPlan({ plan, perMeal, onChange }: { plan: Plan; perMeal: number; onChange: (plan: Plan) => void }) {
+  const [view, setView] = useState<"week" | "month">("week");
+  const [anchor, setAnchor] = useState(() => new Date());
+  const [selected, setSelected] = useState<Set<Slot>>(new Set());
+  const [potName, setPotName] = useState("");
+  /** Which meals tapping a day (or "Every day") picks. */
+  const [sections, setSections] = useState<Set<Meal>>(() => new Set(MEALS.map((m) => m.key)));
+  const sectionMeals = MEALS.filter((m) => sections.has(m.key));
+  const toggleSection = (meal: Meal) => {
+    const next = new Set(sections);
+    if (next.has(meal)) {
+      if (next.size === 1) return; // keep at least one
+      next.delete(meal);
+    } else next.add(meal);
+    setSections(next);
+  };
+  const today = dateKey(new Date());
+
+  const potOf = useMemo(() => {
+    const map = new Map<Slot, Pot>();
+    for (const p of plan.pots) for (const s of p.slots) map.set(s, p);
+    return map;
+  }, [plan.pots]);
+
+  const toggle = (slots: Slot[]) => {
+    const free = slots.filter((s) => !potOf.has(s));
+    if (!free.length) return;
+    const next = new Set(selected);
+    const allOn = free.every((s) => next.has(s));
+    for (const s of free)
+      if (allOn) next.delete(s);
+      else next.add(s);
+    setSelected(next);
+  };
+
+  const setMeal = (slot: Slot, text: string) => {
+    const meals = { ...plan.meals };
+    if (text) meals[slot] = text;
+    else delete meals[slot];
+    onChange({ ...plan, meals });
+  };
+
+  const combine = () => {
+    if (!selected.size) return;
+    const slots = [...selected].sort();
+    onChange({
+      ...plan,
+      pots: [...plan.pots, { id: newId(), name: potName.trim(), slots }],
+    });
+    setSelected(new Set());
+    setPotName("");
+  };
+
+  const removePot = (id: string) => onChange({ ...plan, pots: plan.pots.filter((p) => p.id !== id) });
+
+  // What is shown: one week from its Monday, or the weeks covering a month.
+  const days = useMemo(() => {
+    if (view === "week") {
+      const start = weekStart(anchor);
+      return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    }
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+    const start = weekStart(first);
+    const count = Math.ceil(((last.getTime() - start.getTime()) / 86400000 + 1) / 7) * 7;
+    return Array.from({ length: count }, (_, i) => addDays(start, i));
+  }, [view, anchor]);
+
+  const step = (dir: 1 | -1) =>
+    setAnchor(view === "week" ? addDays(anchor, dir * 7) : new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1));
+
+  const title =
+    view === "week"
+      ? `${shortDay(days[0])} – ${shortDay(days[6])}`
+      : anchor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+  // Quick picks cover the days shown (this month only, in Month), from today on.
+  const pickable = days.filter((d) => dateKey(d) >= today && (view === "week" || d.getMonth() === anchor.getMonth()));
+  const quickPicks: { label: string; slots: Slot[] }[] = [
+    ...MEALS.map((m) => ({ label: m.plural, slots: pickable.map((d) => slotOf(d, m.key)) })),
+    {
+      label: sections.size === MEALS.length ? "Everything" : "Every day",
+      slots: pickable.flatMap((d) => sectionMeals.map((m) => slotOf(d, m.key))),
+    },
+  ];
+  const isOn = (slots: Slot[]) => {
+    const free = slots.filter((s) => !potOf.has(s));
+    return free.length > 0 && free.every((s) => selected.has(s));
+  };
+
+  const pickedDays = new Set([...selected].map((x) => x.slice(0, 10))).size;
+  const pots = [...plan.pots].sort((a, b) => a.slots[0].localeCompare(b.slots[0]));
+
+  return (
+    <section className="card elev-sm min-w-0 gap-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h5 className="m-0 text-[17px] sm:text-lg">Meal plan</h5>
+        <div className="flex items-center gap-1 rounded-lg bg-sunken p-0.5 text-xs" role="group" aria-label="View">
+          {(["week", "month"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={`btn !min-h-0 rounded-md px-3 py-1 text-xs ${view === v ? "bg-surface text-ink elev-sm" : "btn-ghost"}`}
+            >
+              {v === "week" ? "Week" : "Month"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => step(-1)}
+          aria-label={`Previous ${view}`}
+          className="btn btn-ghost !min-h-0 !p-1"
+        >
+          <Icon name="caret-left" />
+        </button>
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          <button
+            type="button"
+            onClick={() => setAnchor(new Date())}
+            className="btn btn-ghost !min-h-0 !p-0 text-xs font-normal"
+          >
+            Today
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => step(1)}
+          aria-label={`Next ${view}`}
+          className="btn btn-ghost !min-h-0 !p-1"
+        >
+          <Icon name="caret-right" />
+        </button>
+      </div>
+
+      <p className="m-0 text-xs text-n-500">
+        {view === "week"
+          ? "Write what you plan to eat. Tap a meal's amount (or a day's name) to pick it, then put the picked meals together into one pot."
+          : "Tap days to pick their meals, then put them together into one pot. Switch to Week to write what you'll eat."}{" "}
+        Each meal is worth {formatCurrency(perMeal)}.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Meals a day picks">
+        <span className="text-xs text-n-500">Tapping a day picks:</span>
+        {MEALS.map((m) => {
+          const on = sections.has(m.key);
+          return (
+            <button
+              key={m.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleSection(m.key)}
+              className={`btn !min-h-0 gap-1 rounded-full px-2.5 py-1 text-xs ${on ? "btn-primary" : "bg-sunken"}`}
+            >
+              <Icon name={on ? "check" : m.icon} />
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {pickable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick pick">
+          <span className="text-xs text-n-500">Pick all:</span>
+          {quickPicks.map((q) => {
+            const on = isOn(q.slots);
+            const free = q.slots.filter((s) => !potOf.has(s)).length;
+            return (
+              <button
+                key={q.label}
+                type="button"
+                aria-pressed={on}
+                disabled={free === 0}
+                onClick={() => toggle(q.slots)}
+                className={`btn !min-h-0 gap-1.5 rounded-full px-2.5 py-1 text-xs ${on ? "btn-primary" : "bg-sunken"}`}
+              >
+                {q.label}
+                <span className="tabular-nums opacity-70">{formatCurrency(free * perMeal)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "week" ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-7">
+          {days.map((d) => {
+            const key = dateKey(d);
+            const daySlots = sectionMeals.map((m) => slotOf(d, m.key));
+            return (
+              <div
+                key={key}
+                className={`min-w-0 rounded-xl bg-sunken p-2 ${key === today ? "ring-1 ring-accent-300" : ""}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggle(daySlots)}
+                  className="btn btn-ghost !min-h-0 w-full justify-start !p-0.5 text-xs font-semibold"
+                >
+                  {shortDay(d)}
+                </button>
+                <div className="mt-1 flex flex-col gap-1.5">
+                  {MEALS.map((m) => {
+                    const slot = slotOf(d, m.key);
+                    const pot = potOf.get(slot);
+                    const picked = selected.has(slot);
+                    return (
+                      <div key={m.key} className="min-w-0">
+                        <div className="flex items-center justify-between gap-1 text-[11px] text-n-500">
+                          <span className="flex min-w-0 items-center gap-1" title={m.label}>
+                            <Icon name={m.icon} />
+                            <span className="truncate lg:sr-only">{m.label}</span>
+                          </span>
+                          {pot ? (
+                            <span
+                              className="truncate rounded bg-accent-500/20 px-1 text-accent-500"
+                              title={pot.name || "Pot"}
+                            >
+                              {pot.name || "Pot"}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-pressed={picked}
+                              aria-label={`Pick ${m.label} ${shortDay(d)}`}
+                              onClick={() => toggle([slot])}
+                              className={`shrink-0 whitespace-nowrap rounded px-1 tabular-nums ${picked ? "bg-accent text-on-accent" : "hover:text-ink"}`}
+                            >
+                              {formatCurrency(perMeal)}
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          aria-label={`${m.label} ${shortDay(d)}`}
+                          placeholder="—"
+                          value={plan.meals[slot] ?? ""}
+                          maxLength={60}
+                          onChange={(e) => setMeal(slot, e.target.value)}
+                          className="input !min-h-0 mt-0.5 w-full !px-1.5 !py-1 text-[13px]"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div>
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-n-500">
+            {WEEKDAYS.map((w) => (
+              <div key={w}>{w}</div>
+            ))}
+          </div>
+          <div className="mt-1 grid grid-cols-7 gap-1">
+            {days.map((d) => {
+              const key = dateKey(d);
+              const daySlots = MEALS.map((m) => slotOf(d, m.key));
+              const tapSlots = sectionMeals.map((m) => slotOf(d, m.key));
+              const inMonth = d.getMonth() === anchor.getMonth();
+              const pickedCount = daySlots.filter((s) => selected.has(s)).length;
+              const dayPots = [...new Set(daySlots.map((s) => potOf.get(s)).filter(Boolean))] as Pot[];
+              const dinner = plan.meals[slotOf(d, "dinner")];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={pickedCount > 0}
+                  aria-label={`Pick ${shortDay(d)}`}
+                  onClick={() => toggle(tapSlots)}
+                  className={`flex min-h-[64px] min-w-0 flex-col items-start gap-0.5 rounded-lg p-1.5 text-left text-[11px] sm:min-h-[80px] ${
+                    pickedCount ? "bg-accent-500/25 ring-2 ring-accent-500" : "bg-sunken"
+                  } ${inMonth ? "" : "opacity-40"} ${key === today ? "outline outline-1 outline-accent-300" : ""}`}
+                >
+                  <span className="flex w-full items-baseline justify-between gap-1">
+                    <span className="text-xs font-semibold">{d.getDate()}</span>
+                    {pickedCount > 0 && (
+                      <span className="truncate text-[10px] font-semibold tabular-nums text-accent-500">
+                        +{formatCurrency(pickedCount * perMeal)}
+                      </span>
+                    )}
+                  </span>
+                  {dinner && <span className="w-full truncate text-n-400">{dinner}</span>}
+                  {dayPots.map((p) => (
+                    <span key={p.id} className="w-full truncate rounded bg-accent-500/20 px-1 text-accent-500">
+                      {p.name || "Pot"}
+                    </span>
+                  ))}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {selected.size > 0 && (
+        <form
+          className="flex flex-wrap items-center gap-2 rounded-xl bg-sunken p-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            combine();
+          }}
+        >
+          <div className="flex flex-col">
+            <b className="font-display text-xl font-semibold leading-tight tabular-nums">
+              {formatCurrency(selected.size * perMeal)}
+            </b>
+            <span className="text-xs text-n-500">
+              {selected.size} {selected.size === 1 ? "meal" : "meals"} over {pickedDays}{" "}
+              {pickedDays === 1 ? "day" : "days"}
+            </span>
+          </div>
+          <input
+            aria-label="Pot name"
+            placeholder="Name, e.g. Taco week"
+            value={potName}
+            maxLength={60}
+            onChange={(e) => setPotName(e.target.value)}
+            className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
+          />
+          <button type="submit" className="btn btn-primary !min-h-0 !py-1 text-xs">
+            <Icon name="plus" />
+            Put together
+          </button>
+          <button type="button" onClick={() => setSelected(new Set())} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+            Clear
+          </button>
+        </form>
+      )}
+
+      {pots.length > 0 && (
+        <div>
+          <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-n-500">Pots</div>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {pots.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 rounded-lg bg-sunken px-3 py-2 text-[13px]">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{p.name || "Pot"}</div>
+                  <div className="truncate text-xs text-n-500">{describeSlots(p.slots)}</div>
+                </div>
+                <b className="font-display text-base tabular-nums">{formatCurrency(p.slots.length * perMeal)}</b>
+                <button
+                  type="button"
+                  onClick={() => removePot(p.id)}
+                  aria-label={`Split up ${p.name || "pot"}`}
+                  title="Split up"
+                  className="btn btn-ghost !min-h-0 !p-0.5 text-n-500"
+                >
+                  <Icon name="x" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
