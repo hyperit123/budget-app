@@ -7,7 +7,7 @@
    :root tokens below.
    ------------------------------------------------------------------------ */
 /* Jade Pebble — design-system tokens and component classes. Pebble-grey light theme with a forest
-   accent, plus a near-neutral dark theme with a bright sage accent. Light is the default; the dark set applies under
+   accent, plus a near-neutral dark theme with a vivid green accent. Light is the default; the dark set applies under
    :root[data-theme="dark"], which ThemeToggle and the inline script in layout.tsx manage. */
 
 :root {
@@ -81,16 +81,16 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* A near-neutral ground with a clear step up to cards, near-white text and a bright sage
-     accent with dark text on it: the same contrast shape as the light theme. */
+  /* A near-neutral ground with a clear step up to cards, near-white text and a vivid green
+     accent with dark text on it, and a clear teal for spending: the same contrast shape as the light theme. */
   --color-bg: #111410;
   --color-surface: #1e231c;
   --color-sunken: #171a15;
   --color-border: #434c3f;
   --color-text: #f4f6f1;
-  --color-accent: #c9d8bd;
+  --color-accent: #9fdc7c;
   --color-on-accent: #111410;
-  --color-accent-2: #9fbab5;
+  --color-accent-2: #6fd0c4;
   --color-divider: color-mix(in srgb, #f4f6f1 18%, transparent);
   --color-scrim: rgba(0, 0, 0, 0.7);
 
@@ -104,25 +104,25 @@
   --color-neutral-800: #434c3f;
   --color-neutral-900: #2c3229;
 
-  --color-accent-100: #f1f6ec;
-  --color-accent-200: #dce7d2;
-  --color-accent-300: #c9d8bd;
-  --color-accent-400: #b0c4a0;
-  --color-accent-500: #92ab7f;
-  --color-accent-600: #728c60;
-  --color-accent-700: #55694a;
-  --color-accent-800: #3b4a33;
-  --color-accent-900: #252e21;
+  --color-accent-100: #effbe7;
+  --color-accent-200: #d4f2c2;
+  --color-accent-300: #b6e79c;
+  --color-accent-400: #9fdc7c;
+  --color-accent-500: #7fc35a;
+  --color-accent-600: #5f9e40;
+  --color-accent-700: #467a2f;
+  --color-accent-800: #2f5321;
+  --color-accent-900: #1f3317;
 
-  --color-accent-2-100: #edf4f3;
-  --color-accent-2-200: #d2e2df;
-  --color-accent-2-300: #b9d0cc;
-  --color-accent-2-400: #9fbab5;
-  --color-accent-2-500: #84a29d;
-  --color-accent-2-600: #67837e;
-  --color-accent-2-700: #4d625e;
-  --color-accent-2-800: #354543;
-  --color-accent-2-900: #222c2b;
+  --color-accent-2-100: #e6faf7;
+  --color-accent-2-200: #c0f0e9;
+  --color-accent-2-300: #96e3d8;
+  --color-accent-2-400: #6fd0c4;
+  --color-accent-2-500: #4fb4a7;
+  --color-accent-2-600: #3b8e84;
+  --color-accent-2-700: #2d6c64;
+  --color-accent-2-800: #1f4a45;
+  --color-accent-2-900: #15302d;
 
   --shadow-sm: 0 0 0 1px var(--color-border);
   --shadow-md: 0 0 0 1px var(--color-border), 0 8px 24px rgba(0, 0, 0, 0.5);
