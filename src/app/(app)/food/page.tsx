@@ -28,7 +28,8 @@ type Meal = "breakfast" | "lunch" | "dinner";
 type Slot = string;
 /** Meals pooled into one amount to spend together, e.g. a big shop for three dinners. */
 type Pot = { id: string; name: string; slots: Slot[] };
-type Plan = { meals: Record<Slot, string>; pots: Pot[] };
+/** spent: what was actually used on a day ("YYYY-MM-DD"), in kr. */
+type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number> };
 type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan };
 
 const EMPTY_PLAN: Plan = { meals: {}, pots: [] };
@@ -434,7 +435,7 @@ function Calculator({
           )}
         </section>
       </div>
-      <MealPlan plan={plan} perMeal={perMeal} onChange={setPlan} />
+      <MealPlan plan={plan} perDay={perDay} perMeal={perMeal} onChange={setPlan} />
     </>
   );
 }
@@ -635,7 +636,17 @@ function describeSlots(slots: Slot[]) {
  * Plan meals by week or by month, and pool several meals' money into one pot to spend
  * together (a bigger shop for three dinners, say). Pots grow and shrink with the per-meal figure.
  */
-function MealPlan({ plan, perMeal, onChange }: { plan: Plan; perMeal: number; onChange: (plan: Plan) => void }) {
+function MealPlan({
+  plan,
+  perDay,
+  perMeal,
+  onChange,
+}: {
+  plan: Plan;
+  perDay: number;
+  perMeal: number;
+  onChange: (plan: Plan) => void;
+}) {
   const [view, setView] = useState<"week" | "month">("week");
   const [anchor, setAnchor] = useState(() => new Date());
   const [selected, setSelected] = useState<Set<Slot>>(new Set());
@@ -675,6 +686,14 @@ function MealPlan({ plan, perMeal, onChange }: { plan: Plan; perMeal: number; on
     if (text) meals[slot] = text;
     else delete meals[slot];
     onChange({ ...plan, meals });
+  };
+
+  const setSpent = (day: string, text: string) => {
+    const spent = { ...(plan.spent ?? {}) };
+    const n = parseFloat(text);
+    if (text.trim() !== "" && Number.isFinite(n)) spent[day] = n;
+    else delete spent[day];
+    onChange({ ...plan, spent });
   };
 
   const combine = () => {
@@ -885,6 +904,12 @@ function MealPlan({ plan, perMeal, onChange }: { plan: Plan; perMeal: number; on
                     );
                   })}
                 </div>
+                <DaySpent
+                  day={shortDay(d)}
+                  perDay={perDay}
+                  spent={plan.spent?.[key]}
+                  onChange={(text) => setSpent(key, text)}
+                />
               </div>
             );
           })}
@@ -998,5 +1023,54 @@ function MealPlan({ plan, perMeal, onChange }: { plan: Plan; perMeal: number; on
         </div>
       )}
     </section>
+  );
+}
+
+/** What was used on a day, and what is left of that day's food money. */
+function DaySpent({
+  day,
+  perDay,
+  spent,
+  onChange,
+}: {
+  day: string;
+  perDay: number;
+  spent: number | undefined;
+  onChange: (text: string) => void;
+}) {
+  const [text, setText] = useState(spent === undefined ? "" : String(spent));
+  // Follow changes from elsewhere (another device), but not while the typed text means the same.
+  useEffect(() => {
+    const typed = parseFloat(text);
+    if (spent === undefined ? text.trim() !== "" && Number.isFinite(typed) : typed !== spent)
+      setText(spent === undefined ? "" : String(spent));
+  }, [spent]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const left = perDay - (spent ?? 0);
+  return (
+    <div className="mt-2 border-t border-line pt-2">
+      <label className="flex flex-col gap-0.5 text-[11px] text-n-500">
+        <span>Spent (kr)</span>
+        <input
+          aria-label={`Spent on food ${day}`}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          placeholder="0"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            onChange(e.target.value);
+          }}
+          className="input !min-h-0 w-full !px-1.5 !py-1 text-[13px] tabular-nums"
+        />
+      </label>
+      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-n-500">
+        <span>Left for the day</span>
+        <b className={`whitespace-nowrap text-sm font-semibold tabular-nums ${left < 0 ? "text-spend-300" : "text-ink"}`}>
+          {formatCurrency(left)}
+        </b>
+      </div>
+    </div>
   );
 }

@@ -12,7 +12,7 @@ type Added = { id: string; label: string; amount: number };
 type List = { removed: number[]; added: Added[] };
 /** Week plan: what is planned for each meal ("YYYY-MM-DD:dinner") and meals pooled into one pot. */
 type Pot = { id: string; name: string; slots: string[] };
-type Plan = { meals: Record<string, string>; pots: Pot[] };
+type Plan = { meals: Record<string, string>; pots: Pot[]; spent: Record<string, number> };
 type Food = {
   overrides: Record<string, string>;
   lists: Record<string, List>;
@@ -20,6 +20,7 @@ type Food = {
 };
 
 const SLOT = /^\d{4}-\d{2}-\d{2}:(breakfast|lunch|dinner)$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SLOTS = 600;
 
 function cleanOverrides(input: unknown): Record<string, string> {
@@ -72,9 +73,14 @@ function cleanLists(input: unknown): Record<string, List> {
 }
 
 function cleanPlan(input: unknown): Plan {
-  const plan: Plan = { meals: {}, pots: [] };
+  const plan: Plan = { meals: {}, pots: [], spent: {} };
   if (!input || typeof input !== "object") return plan;
-  const { meals, pots } = input as Record<string, unknown>;
+  const { meals, pots, spent } = input as Record<string, unknown>;
+  if (spent && typeof spent === "object") {
+    for (const [day, amount] of Object.entries(spent).slice(0, MAX_SLOTS)) {
+      if (DAY.test(day) && typeof amount === "number" && Number.isFinite(amount)) plan.spent[day] = amount;
+    }
+  }
   if (meals && typeof meals === "object") {
     for (const [slot, text] of Object.entries(meals).slice(0, MAX_SLOTS)) {
       if (SLOT.test(slot) && typeof text === "string" && text.trim()) plan.meals[slot] = text.slice(0, 60);
@@ -97,7 +103,7 @@ function cleanPlan(input: unknown): Plan {
   return plan;
 }
 
-const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length;
+const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length && !Object.keys(p.spent).length;
 
 /** Reads the stored value: { overrides, lists, plan }, or the older flat object of overrides. */
 function parseStored(raw: string | null | undefined): Food {
@@ -132,7 +138,8 @@ export const onRequestGet = authed(async ({ env }, userId) => {
 /**
  * Body: { overrides: { income?, rent?, subs?, other?, days? },
  *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
- *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[] } }.
+ *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[],
+ *                 spent: { "YYYY-MM-DD": amount } } }.
  * Empty objects clear them.
  */
 export const onRequestPut = authed(async ({ request, env }, userId) => {
