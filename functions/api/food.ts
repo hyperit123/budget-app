@@ -17,6 +17,8 @@ type Food = {
   overrides: Record<string, string>;
   lists: Record<string, List>;
   plan: Plan;
+  /** What "Days to cover" counts: the calendar month (the default) or the pay period. */
+  daysFrom?: "payday";
 };
 
 const SLOT = /^\d{4}-\d{2}-\d{2}:(breakfast|lunch|dinner)$/;
@@ -113,6 +115,7 @@ function parseStored(raw: string | null | undefined): Food {
       overrides: cleanOverrides(parsed.overrides),
       lists: cleanLists(parsed.lists),
       plan: cleanPlan(parsed.plan),
+      ...(parsed.daysFrom === "payday" ? { daysFrom: "payday" as const } : {}),
     };
   }
   return {
@@ -139,7 +142,8 @@ export const onRequestGet = authed(async ({ env }, userId) => {
  * Body: { overrides: { income?, rent?, subs?, other?, days? },
  *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
  *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[],
- *                 spent: { "YYYY-MM-DD": amount } } }.
+ *                 spent: { "YYYY-MM-DD": amount } },
+ *         daysFrom?: "month" | "payday" }.
  * Empty objects clear them.
  */
 export const onRequestPut = authed(async ({ request, env }, userId) => {
@@ -148,8 +152,10 @@ export const onRequestPut = authed(async ({ request, env }, userId) => {
     overrides: cleanOverrides(body.overrides),
     lists: cleanLists(body.lists),
     plan: cleanPlan(body.plan),
+    ...(body.daysFrom === "payday" ? { daysFrom: "payday" as const } : {}),
   };
-  const empty = !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan);
+  const empty =
+    !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan) && !food.daysFrom;
   await env.DB.prepare(
     `INSERT INTO app_settings (user_id, food_overrides) VALUES (?, ?)
      ON CONFLICT(user_id) DO UPDATE SET food_overrides = excluded.food_overrides`,

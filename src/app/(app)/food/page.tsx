@@ -30,7 +30,9 @@ type Slot = string;
 type Pot = { id: string; name: string; slots: Slot[] };
 /** spent: what was actually used on a day ("YYYY-MM-DD"), in kr. */
 type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number> };
-type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan };
+/** What "Days to cover" counts: the days of the calendar month shown, or the pay period. */
+type DaysFrom = "month" | "payday";
+type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan; daysFrom?: DaysFrom };
 
 const EMPTY_PLAN: Plan = { meals: {}, pots: [] };
 const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -111,6 +113,7 @@ const normalize = (f: FoodData): FoodData => ({
   overrides: f.overrides ?? {},
   lists: f.lists ?? {},
   plan: f.plan ?? EMPTY_PLAN,
+  daysFrom: f.daysFrom ?? "month",
 });
 
 function useFoodEdits(saved: FoodData) {
@@ -226,6 +229,7 @@ function useFoodEdits(saved: FoodData) {
     overrides,
     lists,
     plan,
+    daysFrom: data.daysFrom ?? "month",
     status,
     set: (key: FieldKey, value: string) => update({ ...data, overrides: { ...overrides, [key]: value } }),
     reset: (key: FieldKey) => {
@@ -235,6 +239,7 @@ function useFoodEdits(saved: FoodData) {
     /** Back to the budget's figures and lists; the meal plan is kept. */
     resetAll: () => update({ ...data, overrides: {}, lists: {} }),
     setPlan: (next: Plan) => update({ ...data, plan: next }),
+    setDaysFrom: (daysFrom: DaysFrom) => update({ ...data, daysFrom }),
     removeItem: (key: ListKey, item: SourceItem) =>
       editList(key, (e) =>
         item.recurringId !== undefined
@@ -281,8 +286,25 @@ function Calculator({
   dashboard?: Dashboard;
   saved: FoodData;
 }) {
-  const { overrides, lists, plan, status, set, reset, resetAll, setPlan, removeItem, restoreItem, addItem } =
-    useFoodEdits(saved);
+  const {
+    overrides,
+    lists,
+    plan,
+    daysFrom,
+    status,
+    set,
+    reset,
+    resetAll,
+    setPlan,
+    setDaysFrom,
+    removeItem,
+    restoreItem,
+    addItem,
+  } = useFoodEdits(saved);
+  /** The day the meal plan is showing; its month is the one "Days to cover" counts. */
+  const [anchor, setAnchor] = useState(() => new Date());
+  const monthDays = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+  const monthLabel = anchor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const lines = useMemo(() => fromRecurring(recurring, lists), [recurring, lists]);
   const { cycle } = dailyAllowance(0, recurring.payday);
 
@@ -294,7 +316,7 @@ function Calculator({
     rent: lines.rent.value,
     subs: lines.subs.value,
     other: lines.other.value,
-    days: cycle.length,
+    days: daysFrom === "month" ? monthDays : cycle.length,
   };
 
   const value = (key: FieldKey) => {
@@ -363,7 +385,35 @@ function Calculator({
           {field("rent", "Rent", "kr", "Recurring items in Rent", lines.rent)}
           {field("subs", "Subscriptions", "kr", "Recurring items in Subscriptions", lines.subs)}
           {field("other", "Other fixed", "kr", "All other recurring costs and savings deposits", lines.other)}
-          {field("days", "Days to cover", "d", `Pay period ${cycle.startLabel} – ${cycle.endLabel}`)}
+          <div className="flex min-w-0 flex-col gap-1.5">
+            {field(
+              "days",
+              "Days to cover",
+              "d",
+              daysFrom === "month"
+                ? `${monthLabel}, from the meal plan's calendar`
+                : `Pay period ${cycle.startLabel} – ${cycle.endLabel}`,
+            )}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Count days from">
+              <span className="text-xs text-n-500">Count days from:</span>
+              {(
+                [
+                  { key: "month", label: "Calendar month" },
+                  { key: "payday", label: "Pay period" },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  aria-pressed={daysFrom === o.key}
+                  onClick={() => setDaysFrom(o.key)}
+                  className={`btn !min-h-0 rounded-full px-2.5 py-1 text-xs ${daysFrom === o.key ? "btn-primary" : "bg-sunken"}`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <Note>
             Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here are
             saved to your account and don&apos;t touch your budget.
@@ -435,7 +485,14 @@ function Calculator({
           )}
         </section>
       </div>
-      <MealPlan plan={plan} perDay={perDay} perMeal={perMeal} onChange={setPlan} />
+      <MealPlan
+        plan={plan}
+        perDay={perDay}
+        perMeal={perMeal}
+        onChange={setPlan}
+        anchor={anchor}
+        setAnchor={setAnchor}
+      />
     </>
   );
 }
@@ -641,14 +698,17 @@ function MealPlan({
   perDay,
   perMeal,
   onChange,
+  anchor,
+  setAnchor,
 }: {
   plan: Plan;
   perDay: number;
   perMeal: number;
   onChange: (plan: Plan) => void;
+  anchor: Date;
+  setAnchor: (d: Date) => void;
 }) {
   const [view, setView] = useState<"week" | "month">("week");
-  const [anchor, setAnchor] = useState(() => new Date());
   const [selected, setSelected] = useState<Set<Slot>>(new Set());
   const [potName, setPotName] = useState("");
   /** Which meals tapping a day (or "Every day") picks. */
@@ -695,6 +755,15 @@ function MealPlan({
     else delete spent[day];
     onChange({ ...plan, spent });
   };
+
+  /** A day's planned meals (written in, or put in a pot), each worth one meal's money. */
+  const plannedFor = (d: Date) =>
+    MEALS.filter((m) => {
+      const slot = slotOf(d, m.key);
+      return !!plan.meals[slot]?.trim() || potOf.has(slot);
+    }).length * perMeal;
+  /** What a day used: the amount typed in, or else what its planned meals come to. */
+  const usedOn = (d: Date) => plan.spent?.[dateKey(d)] ?? plannedFor(d);
 
   const combine = () => {
     if (!selected.size) return;
@@ -908,6 +977,7 @@ function MealPlan({
                   day={shortDay(d)}
                   perDay={perDay}
                   spent={plan.spent?.[key]}
+                  planned={plannedFor(d)}
                   onChange={(text) => setSpent(key, text)}
                 />
               </div>
@@ -930,6 +1000,7 @@ function MealPlan({
               const pickedCount = daySlots.filter((s) => selected.has(s)).length;
               const dayPots = [...new Set(daySlots.map((s) => potOf.get(s)).filter(Boolean))] as Pot[];
               const dinner = plan.meals[slotOf(d, "dinner")];
+              const left = perDay - usedOn(d);
               return (
                 <button
                   key={key}
@@ -955,6 +1026,14 @@ function MealPlan({
                       {p.name || "Pot"}
                     </span>
                   ))}
+                  {inMonth && (
+                    <span
+                      title="Left for the day"
+                      className={`mt-auto w-full truncate text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                    >
+                      {formatCurrency(left)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1026,27 +1105,30 @@ function MealPlan({
   );
 }
 
-/** What was used on a day, and what is left of that day's food money. */
+/**
+ * What was used on a day, and what is left of that day's food money. Until an amount is
+ * typed in, the day's planned meals count as used.
+ */
 function DaySpent({
   day,
   perDay,
   spent,
+  planned,
   onChange,
 }: {
   day: string;
   perDay: number;
   spent: number | undefined;
+  planned: number;
   onChange: (text: string) => void;
 }) {
-  const [text, setText] = useState(spent === undefined ? "" : String(spent));
-  // Follow changes from elsewhere (another device), but not while the typed text means the same.
-  useEffect(() => {
-    const typed = parseFloat(text);
-    if (spent === undefined ? text.trim() !== "" && Number.isFinite(typed) : typed !== spent)
-      setText(spent === undefined ? "" : String(spent));
-  }, [spent]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState("");
+  const typed = spent !== undefined;
+  const fromPlan = planned > 0 ? String(Math.round(planned)) : "";
+  const shown = typed ? String(spent) : fromPlan;
 
-  const left = perDay - (spent ?? 0);
+  const left = perDay - (typed ? spent : planned);
   return (
     <div className="mt-2 border-t border-line pt-2">
       <label className="flex flex-col gap-0.5 text-[11px] text-n-500">
@@ -1057,7 +1139,12 @@ function DaySpent({
           inputMode="decimal"
           min={0}
           placeholder="0"
-          value={text}
+          value={focused ? text : shown}
+          onFocus={() => {
+            setText(shown);
+            setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
           onChange={(e) => {
             setText(e.target.value);
             onChange(e.target.value);
@@ -1065,6 +1152,20 @@ function DaySpent({
           className="input !min-h-0 w-full !px-1.5 !py-1 text-[13px] tabular-nums"
         />
       </label>
+      {typed && planned > 0 && Math.round(spent) !== Math.round(planned) ? (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title={`Use the planned meals (${formatCurrency(planned)})`}
+          className="btn btn-ghost !min-h-0 mt-0.5 !p-0 text-[11px]"
+        >
+          <Icon name="arrow-counter-clockwise" />
+          Plan
+        </button>
+      ) : (
+        !typed &&
+        planned > 0 && <div className="mt-0.5 text-[11px] text-n-500">From plan</div>
+      )}
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-n-500">
         <span>Left for the day</span>
         <b className={`whitespace-nowrap text-sm font-semibold tabular-nums ${left < 0 ? "text-spend-300" : "text-ink"}`}>
