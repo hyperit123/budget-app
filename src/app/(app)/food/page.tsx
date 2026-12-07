@@ -696,6 +696,15 @@ function MealPlan({
     onChange({ ...plan, spent });
   };
 
+  /** A day's planned meals (written in, or put in a pot), each worth one meal's money. */
+  const plannedFor = (d: Date) =>
+    MEALS.filter((m) => {
+      const slot = slotOf(d, m.key);
+      return !!plan.meals[slot]?.trim() || potOf.has(slot);
+    }).length * perMeal;
+  /** What a day used: the amount typed in, or else what its planned meals come to. */
+  const usedOn = (d: Date) => plan.spent?.[dateKey(d)] ?? plannedFor(d);
+
   const combine = () => {
     if (!selected.size) return;
     const slots = [...selected].sort();
@@ -908,6 +917,7 @@ function MealPlan({
                   day={shortDay(d)}
                   perDay={perDay}
                   spent={plan.spent?.[key]}
+                  planned={plannedFor(d)}
                   onChange={(text) => setSpent(key, text)}
                 />
               </div>
@@ -930,6 +940,7 @@ function MealPlan({
               const pickedCount = daySlots.filter((s) => selected.has(s)).length;
               const dayPots = [...new Set(daySlots.map((s) => potOf.get(s)).filter(Boolean))] as Pot[];
               const dinner = plan.meals[slotOf(d, "dinner")];
+              const left = perDay - usedOn(d);
               return (
                 <button
                   key={key}
@@ -955,6 +966,14 @@ function MealPlan({
                       {p.name || "Pot"}
                     </span>
                   ))}
+                  {inMonth && (
+                    <span
+                      title="Left for the day"
+                      className={`mt-auto w-full truncate text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                    >
+                      {formatCurrency(left)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1026,27 +1045,30 @@ function MealPlan({
   );
 }
 
-/** What was used on a day, and what is left of that day's food money. */
+/**
+ * What was used on a day, and what is left of that day's food money. Until an amount is
+ * typed in, the day's planned meals count as used.
+ */
 function DaySpent({
   day,
   perDay,
   spent,
+  planned,
   onChange,
 }: {
   day: string;
   perDay: number;
   spent: number | undefined;
+  planned: number;
   onChange: (text: string) => void;
 }) {
-  const [text, setText] = useState(spent === undefined ? "" : String(spent));
-  // Follow changes from elsewhere (another device), but not while the typed text means the same.
-  useEffect(() => {
-    const typed = parseFloat(text);
-    if (spent === undefined ? text.trim() !== "" && Number.isFinite(typed) : typed !== spent)
-      setText(spent === undefined ? "" : String(spent));
-  }, [spent]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState("");
+  const typed = spent !== undefined;
+  const fromPlan = planned > 0 ? String(Math.round(planned)) : "";
+  const shown = typed ? String(spent) : fromPlan;
 
-  const left = perDay - (spent ?? 0);
+  const left = perDay - (typed ? spent : planned);
   return (
     <div className="mt-2 border-t border-line pt-2">
       <label className="flex flex-col gap-0.5 text-[11px] text-n-500">
@@ -1057,7 +1079,12 @@ function DaySpent({
           inputMode="decimal"
           min={0}
           placeholder="0"
-          value={text}
+          value={focused ? text : shown}
+          onFocus={() => {
+            setText(shown);
+            setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
           onChange={(e) => {
             setText(e.target.value);
             onChange(e.target.value);
@@ -1065,6 +1092,20 @@ function DaySpent({
           className="input !min-h-0 w-full !px-1.5 !py-1 text-[13px] tabular-nums"
         />
       </label>
+      {typed && planned > 0 && Math.round(spent) !== Math.round(planned) ? (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title={`Use the planned meals (${formatCurrency(planned)})`}
+          className="btn btn-ghost !min-h-0 mt-0.5 !p-0 text-[11px]"
+        >
+          <Icon name="arrow-counter-clockwise" />
+          Plan
+        </button>
+      ) : (
+        !typed &&
+        planned > 0 && <div className="mt-0.5 text-[11px] text-n-500">From plan</div>
+      )}
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-n-500">
         <span>Left for the day</span>
         <b className={`whitespace-nowrap text-sm font-semibold tabular-nums ${left < 0 ? "text-spend-300" : "text-ink"}`}>
