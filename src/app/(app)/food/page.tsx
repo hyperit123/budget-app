@@ -1155,6 +1155,28 @@ function MealPlan({
                           onChange={(e) => setMeal(slot, e.target.value)}
                           className="input !min-h-0 mt-0.5 w-full !px-1.5 !py-1 text-[13px]"
                         />
+                        <div className="mt-1 flex items-center gap-1">
+                          <AmountInput
+                            label={`Used on ${m.label.toLowerCase()} ${shortDay(d)}`}
+                            value={plan.spent?.[slot]}
+                            placeholder={
+                              plan.meals[slot]?.trim() || pot ? String(Math.round(perMeal)) : "Used"
+                            }
+                            onChange={(text) => setMealSpent(slot, text)}
+                            className="min-w-0 flex-1 !py-0.5 text-[12px]"
+                          />
+                          {(() => {
+                            const left = perMeal - mealUsed(plan, (s) => potOf.has(s), slot, perMeal);
+                            return (
+                              <span
+                                title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)}`}
+                                className={`shrink-0 text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                              >
+                                {formatCurrency(left)}
+                              </span>
+                            );
+                          })()}
+                        </div>
                       </div>
                     );
                   })}
