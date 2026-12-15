@@ -17,8 +17,10 @@ type Food = {
   overrides: Record<string, string>;
   lists: Record<string, List>;
   plan: Plan;
-  /** What "Days to cover" counts: the calendar month (the default) or the pay period. */
-  daysFrom?: "payday";
+  /** What "Days to cover" counts: the calendar month (the default), the pay period, or dates picked by hand. */
+  daysFrom?: "payday" | "custom";
+  /** The picked dates when daysFrom is "custom", both counted ("YYYY-MM-DD"). */
+  range?: { from: string; to: string };
 };
 
 const SLOT = /^\d{4}-\d{2}-\d{2}:(breakfast|lunch|dinner)$/;
@@ -105,6 +107,15 @@ function cleanPlan(input: unknown): Plan {
   return plan;
 }
 
+/** daysFrom and range, kept only when they are valid. */
+function cleanDaysFrom(daysFrom: unknown, range: unknown): Pick<Food, "daysFrom" | "range"> {
+  if (daysFrom === "payday") return { daysFrom };
+  if (daysFrom !== "custom" || !range || typeof range !== "object") return {};
+  const { from, to } = range as Record<string, unknown>;
+  if (typeof from !== "string" || typeof to !== "string" || !DAY.test(from) || !DAY.test(to)) return {};
+  return { daysFrom, range: from <= to ? { from, to } : { from: to, to: from } };
+}
+
 const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length && !Object.keys(p.spent).length;
 
 /** Reads the stored value: { overrides, lists, plan }, or the older flat object of overrides. */
@@ -115,7 +126,7 @@ function parseStored(raw: string | null | undefined): Food {
       overrides: cleanOverrides(parsed.overrides),
       lists: cleanLists(parsed.lists),
       plan: cleanPlan(parsed.plan),
-      ...(parsed.daysFrom === "payday" ? { daysFrom: "payday" as const } : {}),
+      ...cleanDaysFrom(parsed.daysFrom, parsed.range),
     };
   }
   return {
@@ -143,7 +154,7 @@ export const onRequestGet = authed(async ({ env }, userId) => {
  *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
  *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[],
  *                 spent: { "YYYY-MM-DD": amount } },
- *         daysFrom?: "month" | "payday" }.
+ *         daysFrom?: "month" | "payday" | "custom", range?: { from, to } (with "custom") }.
  * Empty objects clear them.
  */
 export const onRequestPut = authed(async ({ request, env }, userId) => {
@@ -152,7 +163,7 @@ export const onRequestPut = authed(async ({ request, env }, userId) => {
     overrides: cleanOverrides(body.overrides),
     lists: cleanLists(body.lists),
     plan: cleanPlan(body.plan),
-    ...(body.daysFrom === "payday" ? { daysFrom: "payday" as const } : {}),
+    ...cleanDaysFrom(body.daysFrom, body.range),
   };
   const empty =
     !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan) && !food.daysFrom;

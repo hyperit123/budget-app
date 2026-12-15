@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { put } from "@/lib/api";
-import { dailyAllowance, formatCurrency, monthStart, todayLocal } from "@/lib/format";
+import { dailyAllowance, formatCurrency, formatDayMonth, monthStart, todayLocal } from "@/lib/format";
 import { setData, useApi } from "@/lib/store";
 import type { Dashboard, RecurringData, RecurringItem } from "@/lib/types";
 import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
@@ -30,9 +30,11 @@ type Slot = string;
 type Pot = { id: string; name: string; slots: Slot[] };
 /** spent: what was actually used on a day ("YYYY-MM-DD"), in kr. */
 type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number> };
-/** What "Days to cover" counts: the days of the calendar month shown, or the pay period. */
-type DaysFrom = "month" | "payday";
-type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan; daysFrom?: DaysFrom };
+/** What "Days to cover" counts: the days of the calendar month shown, the pay period, or dates picked by hand. */
+type DaysFrom = "month" | "payday" | "custom";
+/** Picked dates, both counted: "YYYY-MM-DD". */
+type Range = { from: string; to: string };
+type FoodData = { overrides: Overrides; lists?: Lists; plan?: Plan; daysFrom?: DaysFrom; range?: Range };
 
 const EMPTY_PLAN: Plan = { meals: {}, pots: [] };
 const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -239,7 +241,10 @@ function useFoodEdits(saved: FoodData) {
     /** Back to the budget's figures and lists; the meal plan is kept. */
     resetAll: () => update({ ...data, overrides: {}, lists: {} }),
     setPlan: (next: Plan) => update({ ...data, plan: next }),
-    setDaysFrom: (daysFrom: DaysFrom) => update({ ...data, daysFrom }),
+    range: data.range,
+    setDaysFrom: (daysFrom: DaysFrom, range?: Range) =>
+      update({ ...data, daysFrom, ...(range ? { range } : {}) }),
+    setRange: (range: Range) => update({ ...data, daysFrom: "custom", range }),
     removeItem: (key: ListKey, item: SourceItem) =>
       editList(key, (e) =>
         item.recurringId !== undefined
@@ -291,12 +296,14 @@ function Calculator({
     lists,
     plan,
     daysFrom,
+    range,
     status,
     set,
     reset,
     resetAll,
     setPlan,
     setDaysFrom,
+    setRange,
     removeItem,
     restoreItem,
     addItem,
@@ -306,7 +313,31 @@ function Calculator({
   const monthDays = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
   const monthLabel = anchor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const lines = useMemo(() => fromRecurring(recurring, lists), [recurring, lists]);
-  const { cycle } = dailyAllowance(0, recurring.payday);
+  const { cycle, period: pay } = dailyAllowance(0, recurring.payday);
+  const now = new Date();
+  const today = dateKey(now);
+  /** The last day before the next pay day. */
+  const payEnd = addDays(pay.end, -1);
+  const monthEndOf = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  /** The default picked dates: from today until the day before pay day. */
+  const defaultRange: Range = { from: today, to: dateKey(payEnd) };
+  const picked = range ?? defaultRange;
+
+  /** The days the money has to cover, first and last both counted. */
+  const span =
+    daysFrom === "month"
+      ? {
+          start: new Date(anchor.getFullYear(), anchor.getMonth(), 1),
+          end: monthEndOf(anchor),
+        }
+      : daysFrom === "payday"
+        ? { start: pay.start, end: payEnd }
+        : (() => {
+            const [a, b] = [picked.from, picked.to].sort();
+            return { start: slotDate(a), end: slotDate(b) };
+          })();
+  const spanDays = daysBetween(span.start, span.end) + 1;
+  const spanLabel = `${formatDayMonth(span.start)} – ${formatDayMonth(span.end)}`;
 
   // With no recurring income set up, fall back to what has come in this month.
   const incomeFromMonth =
@@ -316,7 +347,7 @@ function Calculator({
     rent: lines.rent.value,
     subs: lines.subs.value,
     other: lines.other.value,
-    days: daysFrom === "month" ? monthDays : cycle.length,
+    days: daysFrom === "month" ? monthDays : daysFrom === "payday" ? cycle.length : spanDays,
   };
 
   const value = (key: FieldKey) => {
@@ -333,6 +364,28 @@ function Calculator({
   const perMeal = perDay / 3;
   const negative = left < 0;
   const anyOverride = Object.keys(overrides).length > 0 || Object.keys(lists).length > 0;
+
+  // Where today is in those days: what was used before today, and what is left for today on.
+  const potSlots = useMemo(() => new Set(plan.pots.flatMap((p) => p.slots)), [plan.pots]);
+  const usedOn = (d: Date) => {
+    const typed = plan.spent?.[dateKey(d)];
+    if (typed !== undefined) return typed;
+    return (
+      MEALS.filter((m) => {
+        const slot = slotOf(d, m.key);
+        return !!plan.meals[slot]?.trim() || potSlots.has(slot);
+      }).length * perMeal
+    );
+  };
+  const todayDate = slotDate(today);
+  const notStarted = todayDate < span.start;
+  const ended = todayDate > span.end;
+  let usedBefore = 0;
+  for (let d = span.start; d < todayDate && d <= span.end; d = addDays(d, 1)) usedBefore += usedOn(d);
+  const daysLeft = notStarted ? spanDays : ended ? 0 : daysBetween(todayDate, span.end) + 1;
+  const leftNow = left - usedBefore;
+  const perDayLeft = daysLeft > 0 ? leftNow / daysLeft : 0;
+  const dayOf = notStarted || ended ? null : daysBetween(span.start, todayDate) + 1;
 
   const field = (key: FieldKey, label: string, unit: string, hint: string, detail?: Source) => (
     <InputRow
@@ -392,7 +445,9 @@ function Calculator({
               "d",
               daysFrom === "month"
                 ? `${monthLabel}, from the meal plan's calendar`
-                : `Pay period ${cycle.startLabel} – ${cycle.endLabel}`,
+                : daysFrom === "payday"
+                  ? `Pay period ${spanLabel}, pay day ${cycle.endLabel}`
+                  : `Time span ${spanLabel}`,
             )}
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Count days from">
               <span className="text-xs text-n-500">Count days from:</span>
@@ -400,19 +455,41 @@ function Calculator({
                 [
                   { key: "month", label: "Calendar month" },
                   { key: "payday", label: "Pay period" },
+                  { key: "custom", label: "Time span" },
                 ] as const
               ).map((o) => (
                 <button
                   key={o.key}
                   type="button"
                   aria-pressed={daysFrom === o.key}
-                  onClick={() => setDaysFrom(o.key)}
+                  onClick={() => setDaysFrom(o.key, o.key === "custom" && !range ? defaultRange : undefined)}
                   className={`btn !min-h-0 rounded-full px-2.5 py-1 text-xs ${daysFrom === o.key ? "btn-primary" : "bg-sunken"}`}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
+            {daysFrom === "custom" && (
+              <div className="flex flex-col gap-2 rounded-lg bg-sunken p-2.5">
+                <RangeCalendar range={picked} today={today} onChange={setRange} />
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Fill in the dates">
+                  <span className="text-xs text-n-500">From today until:</span>
+                  {[
+                    { label: `Pay day (${cycle.endLabel})`, to: payEnd },
+                    { label: "End of month", to: monthEndOf(now) },
+                  ].map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      onClick={() => setRange({ from: today, to: dateKey(o.to) })}
+                      className="btn !min-h-0 rounded-full bg-surface px-2.5 py-1 text-xs"
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <Note>
             Figures come from your <Link href="/recurring">recurring items</Link> and pay day. Changes you make here are
@@ -483,6 +560,45 @@ function Calculator({
               Fixed costs are higher than income.
             </p>
           )}
+
+          <div className="mt-4 rounded-xl bg-sunken p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.1em] text-n-500">Where you are</span>
+              <span className="text-xs text-n-500">
+                {spanLabel}
+                {dayOf !== null && ` · day ${dayOf} of ${spanDays}`}
+                {notStarted && " · not started yet"}
+                {ended && " · ended"}
+              </span>
+            </div>
+            <div className="mt-1.5 flex justify-between py-1 text-sm text-n-500">
+              <span>Used before today</span>
+              <b className="font-semibold tabular-nums text-ink">{formatCurrency(usedBefore)}</b>
+            </div>
+            <div className="flex justify-between py-1 text-sm text-n-500">
+              <span>Left now</span>
+              <b className={`font-semibold tabular-nums ${leftNow < 0 ? "text-spend-300" : "text-ink"}`}>
+                {formatCurrency(leftNow)}
+              </b>
+            </div>
+            <div className="flex justify-between py-1 text-sm text-n-500">
+              <span>{notStarted ? "Days to cover" : "Days left, today included"}</span>
+              <b className="font-semibold tabular-nums text-ink">{daysLeft}</b>
+            </div>
+            {daysLeft > 0 && (
+              <div className="mt-1 flex items-baseline justify-between border-t border-line pt-2">
+                <span className="text-sm text-n-500">{notStarted ? "Per day" : "Per day from today"}</span>
+                <b
+                  className={`font-display text-2xl font-semibold tabular-nums ${perDayLeft < 0 ? "text-spend-300" : ""}`}
+                >
+                  {formatCurrency(perDayLeft)}
+                </b>
+              </div>
+            )}
+            <p className="m-0 mt-1 text-[11px] text-n-500">
+              Days before today count what you typed as spent, or their planned meals.
+            </p>
+          </div>
         </section>
       </div>
       <MealPlan
@@ -667,6 +783,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dateKey = (d: Date) => todayLocal(d);
 const slotOf = (d: Date, meal: Meal): Slot => `${dateKey(d)}:${meal}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** Whole days from a to b (local dates; rounding absorbs daylight-saving shifts). */
+const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 86400000);
 /** Monday of the week d is in. */
 const weekStart = (d: Date) => addDays(d, -((d.getDay() + 6) % 7));
 const slotDate = (slot: Slot) => {
@@ -944,7 +1062,7 @@ function MealPlan({
                           </span>
                           {pot ? (
                             <span
-                              className="truncate rounded bg-accent-500/20 px-1 text-accent-500"
+                              className="truncate rounded bg-accent-800 px-1 text-accent-100"
                               title={pot.name || "Pot"}
                             >
                               {pot.name || "Pot"}
@@ -1009,7 +1127,7 @@ function MealPlan({
                   aria-label={`Pick ${shortDay(d)}`}
                   onClick={() => toggle(tapSlots)}
                   className={`flex min-h-[64px] min-w-0 flex-col items-start gap-0.5 rounded-lg p-1.5 text-left text-[11px] sm:min-h-[80px] ${
-                    pickedCount ? "bg-accent-500/25 ring-2 ring-accent-500" : "bg-sunken"
+                    pickedCount ? "bg-accent-800 ring-2 ring-accent-500" : "bg-sunken"
                   } ${inMonth ? "" : "opacity-40"} ${key === today ? "outline outline-1 outline-accent-300" : ""}`}
                 >
                   <span className="flex w-full items-baseline justify-between gap-1">
@@ -1022,7 +1140,7 @@ function MealPlan({
                   </span>
                   {dinner && <span className="w-full truncate text-n-400">{dinner}</span>}
                   {dayPots.map((p) => (
-                    <span key={p.id} className="w-full truncate rounded bg-accent-500/20 px-1 text-accent-500">
+                    <span key={p.id} className="w-full truncate rounded bg-accent-800 px-1 text-accent-100">
                       {p.name || "Pot"}
                     </span>
                   ))}
@@ -1102,6 +1220,118 @@ function MealPlan({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * A month calendar for picking a time span: tap the first day, then the last. Tapping a
+ * day before the first one starts the span there instead.
+ */
+function RangeCalendar({
+  range,
+  today,
+  onChange,
+}: {
+  range: Range;
+  today: string;
+  onChange: (range: Range) => void;
+}) {
+  const [from, to] = [range.from, range.to].sort();
+  /** The first day is tapped and the last one is still to come. */
+  const [picking, setPicking] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => {
+    const d = slotDate(from);
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+
+  const days = useMemo(() => {
+    const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+    const start = weekStart(month);
+    const count = Math.ceil((daysBetween(start, last) + 1) / 7) * 7;
+    return Array.from({ length: count }, (_, i) => addDays(start, i));
+  }, [month]);
+
+  const tap = (key: string) => {
+    if (picking && key >= from) {
+      onChange({ from, to: key });
+      setPicking(false);
+    } else {
+      onChange({ from: key, to: key });
+      setPicking(true);
+    }
+  };
+
+  // While picking, the span follows the pointer so you can see what you'd get.
+  const end = picking && hover && hover >= from ? hover : to;
+  const count = daysBetween(slotDate(from), slotDate(end)) + 1;
+  const label = (k: string) => slotDate(k).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+  return (
+    <div className="rounded-lg bg-surface p-2" onMouseLeave={() => setHover(null)}>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+          aria-label="Previous month"
+          className="btn btn-ghost !min-h-0 !p-1"
+        >
+          <Icon name="caret-left" />
+        </button>
+        <span className="text-sm font-semibold">
+          {month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+        </span>
+        <button
+          type="button"
+          onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+          aria-label="Next month"
+          className="btn btn-ghost !min-h-0 !p-1"
+        >
+          <Icon name="caret-right" />
+        </button>
+      </div>
+      <div className="mt-1 grid grid-cols-7 text-center text-[11px] text-n-500">
+        {WEEKDAYS.map((w) => (
+          <div key={w}>{w.slice(0, 2)}</div>
+        ))}
+      </div>
+      <div className="mt-0.5 grid grid-cols-7 gap-y-0.5" role="grid" aria-label="Pick a time span">
+        {days.map((d) => {
+          const key = dateKey(d);
+          const inMonth = d.getMonth() === month.getMonth();
+          const isStart = key === from;
+          const isEnd = key === end;
+          const inside = key > from && key < end;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={isStart || isEnd || inside}
+              aria-label={shortDay(d)}
+              onClick={() => tap(key)}
+              onMouseEnter={() => setHover(key)}
+              className={`h-8 text-xs tabular-nums ${inMonth ? "" : "opacity-40"} ${
+                isStart || isEnd
+                  ? "bg-accent font-semibold text-on-accent"
+                  : inside
+                    ? "bg-accent-800 text-ink"
+                    : "hover:bg-sunken"
+              } ${isStart ? "rounded-l-md" : ""} ${isEnd ? "rounded-r-md" : ""} ${
+                !isStart && !isEnd && !inside ? "rounded-md" : ""
+              } ${key === today && !isStart && !isEnd ? "font-semibold text-accent-500" : ""}`}
+            >
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+      <p className="m-0 mt-1.5 text-xs text-n-500" aria-live="polite">
+        {picking ? "Now tap the last day. " : "Tap the first day, then the last. "}
+        <b className="font-semibold text-ink">
+          {from === end ? label(from) : `${label(from)} – ${label(end)}`} · {count} {count === 1 ? "day" : "days"}
+        </b>
+      </p>
+    </div>
   );
 }
 
