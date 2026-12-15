@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { put } from "@/lib/api";
-import { dailyAllowance, formatCurrency, formatDayMonth, monthStart, todayLocal } from "@/lib/format";
+import { dailyAllowance, formatCurrency, formatDayMonth, formatWeekday, monthStart, todayLocal } from "@/lib/format";
 import { setData, useApi } from "@/lib/store";
+import { useToday } from "@/lib/useToday";
 import type { Dashboard, RecurringData, RecurringItem } from "@/lib/types";
 import { Icon, Loaded, Note, PageHeader, SectionHead } from "@/components/ui";
 
@@ -276,7 +277,8 @@ function useFoodEdits(saved: FoodData) {
 }
 
 export default function FoodPage() {
-  const [month] = useState(monthStart);
+  const today = useToday();
+  const month = monthStart(slotDate(today));
   const recurring = useApi<RecurringData>("/api/recurring");
   const dashboard = useApi<Dashboard>(`/api/dashboard?month=${month}`);
   const food = useApi<FoodData>(FOOD_KEY);
@@ -319,14 +321,22 @@ function Calculator({
     restoreItem,
     addItem,
   } = useFoodEdits(saved);
+  const today = useToday();
+  const now = slotDate(today);
   /** The day the meal plan is showing; its month is the one "Days to cover" counts. */
   const [anchor, setAnchor] = useState(() => new Date());
+  // A new day: if the plan was showing the day before, move it along with today, so the
+  // month (and week) on screen roll over at midnight on the 1st too.
+  const shownDay = useRef(today);
+  useEffect(() => {
+    if (shownDay.current === today) return;
+    if (dateKey(anchor) === shownDay.current) setAnchor(slotDate(today));
+    shownDay.current = today;
+  }, [today, anchor]);
   const monthDays = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
   const monthLabel = anchor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const lines = useMemo(() => fromRecurring(recurring, lists), [recurring, lists]);
-  const { cycle, period: pay } = dailyAllowance(0, recurring.payday);
-  const now = new Date();
-  const today = dateKey(now);
+  const { cycle, period: pay } = dailyAllowance(0, recurring.payday, now);
   /** The last day before the next pay day. */
   const payEnd = addDays(pay.end, -1);
   const monthEndOf = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0);
@@ -405,6 +415,19 @@ function Calculator({
   const leftNow = left - usedBefore;
   const perDayLeft = daysLeft > 0 ? leftNow / daysLeft : 0;
   const dayOf = notStarted || ended ? null : daysBetween(span.start, todayDate) + 1;
+  /** When the figures start over by themselves (they follow the date, no reload needed). */
+  const startsOver =
+    typedDays !== null
+      ? null
+      : daysFrom === "payday"
+        ? `New estimate on pay day, ${formatWeekday(pay.end)}.`
+        : daysFrom === "month"
+          ? ended
+            ? null
+            : `New estimate on ${formatWeekday(addDays(span.end, 1))}, when the month turns.`
+          : ended
+            ? "This time span has ended. Pick new dates for a new estimate."
+            : `Your time span runs until ${formatWeekday(span.end)}.`;
 
   const field = (key: FieldKey, label: string, unit: string, hint: string, detail?: Source) => (
     <InputRow
@@ -614,8 +637,15 @@ function Calculator({
                 </b>
               </div>
             )}
+            {startsOver && (
+              <p className="m-0 mt-2 flex items-center gap-1.5 text-xs font-semibold text-accent-500">
+                <Icon name="calendar-dots" />
+                {startsOver}
+              </p>
+            )}
             <p className="m-0 mt-1 text-[11px] text-n-500">
-              Days before today count what you typed as spent, or their planned meals.
+              Days before today count what you typed as spent, or their planned meals. The figures move on with the
+              date by themselves.
             </p>
           </div>
         </section>
@@ -858,7 +888,7 @@ function MealPlan({
     } else next.add(meal);
     setSections(next);
   };
-  const today = dateKey(new Date());
+  const today = useToday();
 
   const potOf = useMemo(() => {
     const map = new Map<Slot, Pot>();
