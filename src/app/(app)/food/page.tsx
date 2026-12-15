@@ -48,6 +48,16 @@ const SAVE_DELAY_MS = 600;
 const perMonth = (r: RecurringItem) =>
   r.frequency === "weekly" ? (r.amount * 52) / 12 : r.frequency === "yearly" ? r.amount / 12 : r.amount;
 
+/**
+ * A typed amount as a number, or NaN. Takes "12 732", "12 732,50", "1,234.5" and "12.5":
+ * spaces (also non-breaking ones) are thousands, and a lone comma is the decimal point.
+ */
+function parseAmount(text: string) {
+  let t = text.replace(/[\s  ']/g, "");
+  t = t.includes(",") && t.includes(".") ? t.replace(/,/g, "") : t.replace(",", ".");
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
+}
+
 const isCategory = (r: RecurringItem, name: string) => r.category_name?.trim().toLowerCase() === name;
 
 interface SourceItem {
@@ -116,6 +126,7 @@ const normalize = (f: FoodData): FoodData => ({
   lists: f.lists ?? {},
   plan: f.plan ?? EMPTY_PLAN,
   daysFrom: f.daysFrom ?? "month",
+  ...(f.range ? { range: f.range } : {}),
 });
 
 function useFoodEdits(saved: FoodData) {
@@ -324,7 +335,7 @@ function Calculator({
   const picked = range ?? defaultRange;
 
   /** The days the money has to cover, first and last both counted. */
-  const span =
+  let span =
     daysFrom === "month"
       ? {
           start: new Date(anchor.getFullYear(), anchor.getMonth(), 1),
@@ -336,6 +347,14 @@ function Calculator({
             const [a, b] = [picked.from, picked.to].sort();
             return { start: slotDate(a), end: slotDate(b) };
           })();
+  // Days typed over the count: that many days from the span's start, or from today once it
+  // has started, so "Where you are" covers the same days as Food per day.
+  const appSpanDays = daysBetween(span.start, span.end) + 1;
+  const typedDays = overrides.days !== undefined ? Math.max(1, Math.floor(parseAmount(overrides.days)) || 1) : null;
+  if (typedDays !== null) {
+    const start = slotDate(today) > span.start ? slotDate(today) : span.start;
+    span = { start, end: addDays(start, typedDays - 1) };
+  }
   const spanDays = daysBetween(span.start, span.end) + 1;
   const spanLabel = `${formatDayMonth(span.start)} – ${formatDayMonth(span.end)}`;
 
@@ -347,13 +366,13 @@ function Calculator({
     rent: lines.rent.value,
     subs: lines.subs.value,
     other: lines.other.value,
-    days: daysFrom === "month" ? monthDays : daysFrom === "payday" ? cycle.length : spanDays,
+    days: daysFrom === "month" ? monthDays : daysFrom === "payday" ? cycle.length : appSpanDays,
   };
 
   const value = (key: FieldKey) => {
     const o = overrides[key];
     if (o === undefined) return appValues[key];
-    const n = parseFloat(o);
+    const n = parseAmount(o);
     return Number.isFinite(n) ? n : 0;
   };
 
@@ -643,7 +662,7 @@ function InputRow({
   const [open, setOpen] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newAmount, setNewAmount] = useState("");
-  const amountValue = parseFloat(newAmount);
+  const amountValue = parseAmount(newAmount);
   const canAdd = newLabel.trim() !== "" && Number.isFinite(amountValue);
   const submitNew = () => {
     if (!canAdd || !listEdit) return;
@@ -661,9 +680,8 @@ function InputRow({
       <div className="relative">
         <input
           id={id}
-          type="number"
+          type="text"
           inputMode={unit === "d" ? "numeric" : "decimal"}
-          min={unit === "d" ? 1 : undefined}
           value={shown}
           onChange={(e) => onChange(e.target.value)}
           className="input w-full !pr-11 tabular-nums"
@@ -752,7 +770,7 @@ function InputRow({
                 <input
                   aria-label={`New ${label.toLowerCase()} item amount per month`}
                   placeholder="kr/mo"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
                   value={newAmount}
                   onChange={(e) => setNewAmount(e.target.value)}
@@ -868,8 +886,8 @@ function MealPlan({
 
   const setSpent = (day: string, text: string) => {
     const spent = { ...(plan.spent ?? {}) };
-    const n = parseFloat(text);
-    if (text.trim() !== "" && Number.isFinite(n)) spent[day] = n;
+    const n = parseAmount(text);
+    if (Number.isFinite(n)) spent[day] = n;
     else delete spent[day];
     onChange({ ...plan, spent });
   };
@@ -1365,9 +1383,8 @@ function DaySpent({
         <span>Spent (kr)</span>
         <input
           aria-label={`Spent on food ${day}`}
-          type="number"
+          type="text"
           inputMode="decimal"
-          min={0}
           placeholder="0"
           value={focused ? text : shown}
           onFocus={() => {

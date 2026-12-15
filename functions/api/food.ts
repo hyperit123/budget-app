@@ -19,7 +19,7 @@ type Food = {
   plan: Plan;
   /** What "Days to cover" counts: the calendar month (the default), the pay period, or dates picked by hand. */
   daysFrom?: "payday" | "custom";
-  /** The picked dates when daysFrom is "custom", both counted ("YYYY-MM-DD"). */
+  /** The picked dates (used when daysFrom is "custom"), both counted ("YYYY-MM-DD"). */
   range?: { from: string; to: string };
 };
 
@@ -107,13 +107,17 @@ function cleanPlan(input: unknown): Plan {
   return plan;
 }
 
-/** daysFrom and range, kept only when they are valid. */
+/** daysFrom and range, kept only when they are valid. The range is kept with any daysFrom, so
+ *  switching to the month or pay period and back brings the picked dates back. */
 function cleanDaysFrom(daysFrom: unknown, range: unknown): Pick<Food, "daysFrom" | "range"> {
-  if (daysFrom === "payday") return { daysFrom };
-  if (daysFrom !== "custom" || !range || typeof range !== "object") return {};
-  const { from, to } = range as Record<string, unknown>;
-  if (typeof from !== "string" || typeof to !== "string" || !DAY.test(from) || !DAY.test(to)) return {};
-  return { daysFrom, range: from <= to ? { from, to } : { from: to, to: from } };
+  let picked: Food["range"];
+  if (range && typeof range === "object") {
+    const { from, to } = range as Record<string, unknown>;
+    if (typeof from === "string" && typeof to === "string" && DAY.test(from) && DAY.test(to))
+      picked = from <= to ? { from, to } : { from: to, to: from };
+  }
+  const mode = daysFrom === "payday" || (daysFrom === "custom" && picked) ? daysFrom : undefined;
+  return { ...(mode ? { daysFrom: mode } : {}), ...(picked ? { range: picked } : {}) };
 }
 
 const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length && !Object.keys(p.spent).length;
@@ -166,7 +170,7 @@ export const onRequestPut = authed(async ({ request, env }, userId) => {
     ...cleanDaysFrom(body.daysFrom, body.range),
   };
   const empty =
-    !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan) && !food.daysFrom;
+    !Object.keys(food.overrides).length && !Object.keys(food.lists).length && planEmpty(food.plan) && !food.daysFrom && !food.range;
   await env.DB.prepare(
     `INSERT INTO app_settings (user_id, food_overrides) VALUES (?, ?)
      ON CONFLICT(user_id) DO UPDATE SET food_overrides = excluded.food_overrides`,
