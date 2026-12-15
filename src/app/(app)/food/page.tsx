@@ -1171,7 +1171,7 @@ function MealPlan({
           })}
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
         <aside
           aria-label="Day"
           className={`rounded-xl bg-sunken p-2.5 lg:sticky lg:top-4 lg:order-2 ${panelKey === today ? "ring-1 ring-accent-300" : ""}`}
@@ -1212,10 +1212,15 @@ function MealPlan({
               <Icon name="caret-right" />
             </button>
           </div>
-          <div className="mt-2 flex flex-col gap-1.5" role="group" aria-label="Used per meal">
+          <div className="mt-2 flex justify-end gap-2 text-[10px] uppercase tracking-[0.08em] text-n-500">
+            <span className="w-16 text-right">Used</span>
+            <span className="w-14 text-right">Left</span>
+          </div>
+          <div className="mt-1 flex flex-col gap-1.5" role="group" aria-label="Used per meal">
             {MEALS.map((m, i) => {
               const slot = slotOf(panelDate, m.key);
               const planned = !!plan.meals[slot]?.trim() || potOf.has(slot);
+              const left = perMeal - mealUsed(plan, (s) => potOf.has(s), slot, perMeal);
               return (
                 <label key={m.key} className="flex items-center gap-2 text-[12px] text-n-500">
                   <Icon name={m.icon} />
@@ -1227,8 +1232,14 @@ function MealPlan({
                     placeholder={planned ? String(Math.round(perMeal)) : "0"}
                     autoFocus={focusDay && i === 0}
                     onChange={(text) => setMealSpent(slot, text)}
-                    className="w-20 text-right"
+                    className="w-16 text-right"
                   />
+                  <span
+                    title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)}`}
+                    className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                  >
+                    {formatCurrency(left)}
+                  </span>
                 </label>
               );
             })}
