@@ -889,6 +889,18 @@ function MealPlan({
     setSections(next);
   };
   const today = useToday();
+  /** The day the Month view's day panel shows (today until stepped away), and whether
+   *  its box should take the cursor (after Enter moves it on to the next day). */
+  const [dayKey, setDayKey] = useState<string | null>(null);
+  const [focusDay, setFocusDay] = useState(false);
+  const panelKey = dayKey ?? today;
+  const panelDate = slotDate(panelKey);
+  const moveDay = (n: number, focus = false) => {
+    const d = addDays(panelDate, n);
+    setDayKey(dateKey(d) === today ? null : dateKey(d));
+    setFocusDay(focus);
+    if (d.getMonth() !== anchor.getMonth() || d.getFullYear() !== anchor.getFullYear()) setAnchor(d);
+  };
 
   const potOf = useMemo(() => {
     const map = new Map<Slot, Pot>();
@@ -1151,7 +1163,60 @@ function MealPlan({
           })}
         </div>
       ) : (
-        <div>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start">
+        <aside
+          aria-label="Day"
+          className={`rounded-xl bg-sunken p-2.5 lg:sticky lg:top-4 lg:order-2 ${panelKey === today ? "ring-1 ring-accent-300" : ""}`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <button
+              type="button"
+              onClick={() => moveDay(-1)}
+              aria-label="Previous day"
+              className="btn btn-ghost !min-h-0 !p-1"
+            >
+              <Icon name="caret-left" />
+            </button>
+            <div className="flex flex-col items-center text-center">
+              <span className="text-sm font-semibold">{shortDay(panelDate)}</span>
+              {panelKey === today ? (
+                <span className="text-[11px] text-accent-500">Today</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDayKey(null);
+                    setFocusDay(false);
+                    setAnchor(new Date());
+                  }}
+                  className="btn btn-ghost !min-h-0 !p-0 text-[11px] font-normal"
+                >
+                  Back to today
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => moveDay(1)}
+              aria-label="Next day"
+              className="btn btn-ghost !min-h-0 !p-1"
+            >
+              <Icon name="caret-right" />
+            </button>
+          </div>
+          <DaySpent
+            key={panelKey}
+            day={shortDay(panelDate)}
+            perDay={perDay}
+            spent={plan.spent?.[panelKey]}
+            planned={plannedFor(panelDate)}
+            onChange={(text) => setSpent(panelKey, text)}
+            autoFocus={focusDay}
+            onEnter={() => moveDay(1, true)}
+          />
+          <p className="m-0 mt-1.5 text-[11px] text-n-500">Press Enter to go on to the next day.</p>
+        </aside>
+        <div className="min-w-0 lg:order-1">
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-n-500">
             {WEEKDAYS.map((w) => (
               <div key={w}>{w}</div>
@@ -1204,6 +1269,7 @@ function MealPlan({
               );
             })}
           </div>
+        </div>
         </div>
       )}
 
@@ -1393,12 +1459,17 @@ function DaySpent({
   spent,
   planned,
   onChange,
+  autoFocus,
+  onEnter,
 }: {
   day: string;
   perDay: number;
   spent: number | undefined;
   planned: number;
   onChange: (text: string) => void;
+  autoFocus?: boolean;
+  /** Called when Enter is pressed in the box. */
+  onEnter?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
@@ -1417,6 +1488,14 @@ function DaySpent({
           inputMode="decimal"
           placeholder="0"
           value={focused ? text : shown}
+          autoFocus={autoFocus}
+          enterKeyHint={onEnter ? "next" : undefined}
+          onKeyDown={(e) => {
+            if (onEnter && e.key === "Enter") {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
           onFocus={() => {
             setText(shown);
             setFocused(true);
