@@ -12,6 +12,7 @@ type Added = { id: string; label: string; amount: number };
 type List = { removed: number[]; added: Added[] };
 /** Week plan: what is planned for each meal ("YYYY-MM-DD:dinner") and meals pooled into one pot. */
 type Pot = { id: string; name: string; slots: string[] };
+/** spent: what was used, for a whole day ("YYYY-MM-DD") or one meal ("YYYY-MM-DD:lunch"). */
 type Plan = { meals: Record<string, string>; pots: Pot[]; spent: Record<string, number> };
 type Food = {
   overrides: Record<string, string>;
@@ -82,7 +83,7 @@ function cleanPlan(input: unknown): Plan {
   const { meals, pots, spent } = input as Record<string, unknown>;
   if (spent && typeof spent === "object") {
     for (const [day, amount] of Object.entries(spent).slice(0, MAX_SLOTS)) {
-      if (DAY.test(day) && typeof amount === "number" && Number.isFinite(amount)) plan.spent[day] = amount;
+      if ((DAY.test(day) || SLOT.test(day)) && typeof amount === "number" && Number.isFinite(amount)) plan.spent[day] = amount;
     }
   }
   if (meals && typeof meals === "object") {
@@ -157,7 +158,7 @@ export const onRequestGet = authed(async ({ env }, userId) => {
  * Body: { overrides: { income?, rent?, subs?, other?, days? },
  *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
  *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[],
- *                 spent: { "YYYY-MM-DD": amount } },
+ *                 spent: { "YYYY-MM-DD" | "YYYY-MM-DD:meal": amount } },
  *         daysFrom?: "month" | "payday" | "custom", range?: { from, to } (with "custom") }.
  * Empty objects clear them.
  */

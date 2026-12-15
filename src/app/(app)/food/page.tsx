@@ -29,7 +29,7 @@ type Meal = "breakfast" | "lunch" | "dinner";
 type Slot = string;
 /** Meals pooled into one amount to spend together, e.g. a big shop for three dinners. */
 type Pot = { id: string; name: string; slots: Slot[] };
-/** spent: what was actually used on a day ("YYYY-MM-DD"), in kr. */
+/** spent: what was actually used, in kr: on a whole day ("YYYY-MM-DD") or on one meal ("YYYY-MM-DD:lunch"). */
 type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number> };
 /** What "Days to cover" counts: the days of the calendar month shown, the pay period, or dates picked by hand. */
 type DaysFrom = "month" | "payday" | "custom";
@@ -399,12 +399,7 @@ function Calculator({
   const usedOn = (d: Date) => {
     const typed = plan.spent?.[dateKey(d)];
     if (typed !== undefined) return typed;
-    return (
-      MEALS.filter((m) => {
-        const slot = slotOf(d, m.key);
-        return !!plan.meals[slot]?.trim() || potSlots.has(slot);
-      }).length * perMeal
-    );
+    return mealsUsed(plan, (s) => potSlots.has(s), d, perMeal);
   };
   const todayDate = slotDate(today);
   const notStarted = todayDate < span.start;
@@ -644,7 +639,7 @@ function Calculator({
               </p>
             )}
             <p className="m-0 mt-1 text-[11px] text-n-500">
-              Days before today count what you typed as spent, or their planned meals. The figures move on with the
+              Days before today count what you typed as spent (for the day or per meal), or their planned meals. The figures move on with the
               date by themselves.
             </p>
           </div>
@@ -846,6 +841,13 @@ const shortDay = (d: Date) =>
     month: "short",
   });
 
+/** What one meal used: the amount typed for it, or else one meal's money if it is planned. */
+const mealUsed = (plan: Plan, inPot: (slot: Slot) => boolean, slot: Slot, perMeal: number) =>
+  plan.spent?.[slot] ?? (plan.meals[slot]?.trim() || inPot(slot) ? perMeal : 0);
+/** What a day's meals come to, each counted as above. */
+const mealsUsed = (plan: Plan, inPot: (slot: Slot) => boolean, d: Date, perMeal: number) =>
+  MEALS.reduce((sum, m) => sum + mealUsed(plan, inPot, slotOf(d, m.key), perMeal), 0);
+
 /** "Wed 4 – Fri 6 Dec · 6 meals" */
 function describeSlots(slots: Slot[]) {
   const days = [...new Set(slots.map((s) => s.slice(0, 10)))].sort();
@@ -934,12 +936,18 @@ function MealPlan({
     onChange({ ...plan, spent });
   };
 
-  /** A day's planned meals (written in, or put in a pot), each worth one meal's money. */
-  const plannedFor = (d: Date) =>
-    MEALS.filter((m) => {
-      const slot = slotOf(d, m.key);
-      return !!plan.meals[slot]?.trim() || potOf.has(slot);
-    }).length * perMeal;
+  /** One meal's amount. The day's own total is let go, so the meals add up to it instead. */
+  const setMealSpent = (slot: Slot, text: string) => {
+    const spent = { ...(plan.spent ?? {}) };
+    delete spent[slot.slice(0, 10)];
+    const n = parseAmount(text);
+    if (Number.isFinite(n)) spent[slot] = n;
+    else delete spent[slot];
+    onChange({ ...plan, spent });
+  };
+
+  /** What a day's meals come to: amounts typed per meal, else planned meals at one meal's money each. */
+  const plannedFor = (d: Date) => mealsUsed(plan, (s) => potOf.has(s), d, perMeal);
   /** What a day used: the amount typed in, or else what its planned meals come to. */
   const usedOn = (d: Date) => plan.spent?.[dateKey(d)] ?? plannedFor(d);
 
@@ -1204,6 +1212,27 @@ function MealPlan({
               <Icon name="caret-right" />
             </button>
           </div>
+          <div className="mt-2 flex flex-col gap-1.5" role="group" aria-label="Used per meal">
+            {MEALS.map((m, i) => {
+              const slot = slotOf(panelDate, m.key);
+              const planned = !!plan.meals[slot]?.trim() || potOf.has(slot);
+              return (
+                <label key={m.key} className="flex items-center gap-2 text-[12px] text-n-500">
+                  <Icon name={m.icon} />
+                  <span className="min-w-0 flex-1 truncate">{m.label}</span>
+                  <AmountInput
+                    key={slot}
+                    label={`${m.label} ${shortDay(panelDate)}`}
+                    value={plan.spent?.[slot]}
+                    placeholder={planned ? String(Math.round(perMeal)) : "0"}
+                    autoFocus={focusDay && i === 0}
+                    onChange={(text) => setMealSpent(slot, text)}
+                    className="w-20 text-right"
+                  />
+                </label>
+              );
+            })}
+          </div>
           <DaySpent
             key={panelKey}
             day={shortDay(panelDate)}
@@ -1211,10 +1240,11 @@ function MealPlan({
             spent={plan.spent?.[panelKey]}
             planned={plannedFor(panelDate)}
             onChange={(text) => setSpent(panelKey, text)}
-            autoFocus={focusDay}
             onEnter={() => moveDay(1, true)}
           />
-          <p className="m-0 mt-1.5 text-[11px] text-n-500">Press Enter to go on to the next day.</p>
+          <p className="m-0 mt-1.5 text-[11px] text-n-500">
+            Type per meal, or the whole day in Spent. Press Enter in Spent to go on to the next day.
+          </p>
         </aside>
         <div className="min-w-0 lg:order-1">
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-n-500">
@@ -1449,6 +1479,47 @@ function RangeCalendar({
   );
 }
 
+/** A kr amount box that keeps what is being typed (like "12,") until it loses focus. */
+function AmountInput({
+  label,
+  value,
+  placeholder,
+  autoFocus,
+  onChange,
+  className = "",
+}: {
+  label: string;
+  value: number | undefined;
+  placeholder: string;
+  autoFocus?: boolean;
+  onChange: (text: string) => void;
+  className?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState("");
+  const shown = value !== undefined ? String(value) : "";
+  return (
+    <input
+      aria-label={label}
+      type="text"
+      inputMode="decimal"
+      placeholder={placeholder}
+      value={focused ? text : shown}
+      autoFocus={autoFocus}
+      onFocus={() => {
+        setText(shown);
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(e.target.value);
+      }}
+      className={`input !min-h-0 !px-1.5 !py-1 text-[13px] tabular-nums ${className}`}
+    />
+  );
+}
+
 /**
  * What was used on a day, and what is left of that day's food money. Until an amount is
  * typed in, the day's planned meals count as used.
@@ -1512,15 +1583,15 @@ function DaySpent({
         <button
           type="button"
           onClick={() => onChange("")}
-          title={`Use the planned meals (${formatCurrency(planned)})`}
+          title={`Use what the meals come to (${formatCurrency(planned)})`}
           className="btn btn-ghost !min-h-0 mt-0.5 !p-0 text-[11px]"
         >
           <Icon name="arrow-counter-clockwise" />
-          Plan
+          Meals
         </button>
       ) : (
         !typed &&
-        planned > 0 && <div className="mt-0.5 text-[11px] text-n-500">From plan</div>
+        planned > 0 && <div className="mt-0.5 text-[11px] text-n-500">From meals</div>
       )}
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-n-500">
         <span>Left for the day</span>
