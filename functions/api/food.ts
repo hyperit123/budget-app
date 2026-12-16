@@ -12,21 +12,24 @@ type Added = { id: string; label: string; amount: number };
 type List = { removed: number[]; added: Added[] };
 /** Week plan: what is planned for each meal ("YYYY-MM-DD:dinner") and meals pooled into one pot. */
 type Pot = { id: string; name: string; slots: string[] };
+/** Money moved to cover a minus: from a meal ("YYYY-MM-DD:lunch") or a day ("YYYY-MM-DD") to a meal or a day. */
+type Move = { id: string; from: string; to: string; amount: number; batch?: string };
 /** spent: what was used, for a whole day ("YYYY-MM-DD") or one meal ("YYYY-MM-DD:lunch"). */
-type Plan = { meals: Record<string, string>; pots: Pot[]; spent: Record<string, number> };
+type Plan = { meals: Record<string, string>; pots: Pot[]; spent: Record<string, number>; moves: Move[] };
 type Food = {
   overrides: Record<string, string>;
   lists: Record<string, List>;
   plan: Plan;
-  /** What "Days to cover" counts: the calendar month (the default), the pay period, or dates picked by hand. */
-  daysFrom?: "payday" | "custom";
-  /** The picked dates (used when daysFrom is "custom"), both counted ("YYYY-MM-DD"). */
+  /** What "Days to cover" counts: dates picked by hand (the default, so not stored), the calendar month or the pay period. */
+  daysFrom?: "month" | "payday";
+  /** The picked dates (used for the default, a time span), both counted ("YYYY-MM-DD"). */
   range?: { from: string; to: string };
 };
 
 const SLOT = /^\d{4}-\d{2}-\d{2}:(breakfast|lunch|dinner)$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SLOTS = 600;
+const MAX_MOVES = 300;
 
 function cleanOverrides(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
@@ -78,9 +81,19 @@ function cleanLists(input: unknown): Record<string, List> {
 }
 
 function cleanPlan(input: unknown): Plan {
-  const plan: Plan = { meals: {}, pots: [], spent: {} };
+  const plan: Plan = { meals: {}, pots: [], spent: {}, moves: [] };
   if (!input || typeof input !== "object") return plan;
-  const { meals, pots, spent } = input as Record<string, unknown>;
+  const { meals, pots, spent, moves } = input as Record<string, unknown>;
+  if (Array.isArray(moves)) {
+    for (const m of moves.slice(0, MAX_MOVES)) {
+      if (!m || typeof m !== "object") continue;
+      const { id, from, to, amount, batch } = m as Record<string, unknown>;
+      const key = (k: unknown): k is string => typeof k === "string" && (DAY.test(k) || SLOT.test(k));
+      if (typeof id === "string" && id.length <= 40 && key(from) && key(to) && from !== to)
+        if (typeof amount === "number" && Number.isFinite(amount) && amount > 0 && amount < 1e7)
+          plan.moves.push({ id, from, to, amount, ...(typeof batch === "string" && batch.length <= 40 ? { batch } : {}) });
+    }
+  }
   if (spent && typeof spent === "object") {
     for (const [day, amount] of Object.entries(spent).slice(0, MAX_SLOTS)) {
       if ((DAY.test(day) || SLOT.test(day)) && typeof amount === "number" && Number.isFinite(amount)) plan.spent[day] = amount;
@@ -108,8 +121,9 @@ function cleanPlan(input: unknown): Plan {
   return plan;
 }
 
-/** daysFrom and range, kept only when they are valid. The range is kept with any daysFrom, so
- *  switching to the month or pay period and back brings the picked dates back. */
+/** daysFrom and range, kept only when they are valid. A time span is the default, so only the month and
+ *  the pay period are stored. The range is kept with any daysFrom, so switching to the month or pay
+ *  period and back brings the picked dates back. */
 function cleanDaysFrom(daysFrom: unknown, range: unknown): Pick<Food, "daysFrom" | "range"> {
   let picked: Food["range"];
   if (range && typeof range === "object") {
@@ -117,11 +131,12 @@ function cleanDaysFrom(daysFrom: unknown, range: unknown): Pick<Food, "daysFrom"
     if (typeof from === "string" && typeof to === "string" && DAY.test(from) && DAY.test(to))
       picked = from <= to ? { from, to } : { from: to, to: from };
   }
-  const mode = daysFrom === "payday" || (daysFrom === "custom" && picked) ? daysFrom : undefined;
+  const mode = daysFrom === "month" || daysFrom === "payday" ? daysFrom : undefined;
   return { ...(mode ? { daysFrom: mode } : {}), ...(picked ? { range: picked } : {}) };
 }
 
-const planEmpty = (p: Plan) => !Object.keys(p.meals).length && !p.pots.length && !Object.keys(p.spent).length;
+const planEmpty = (p: Plan) =>
+  !Object.keys(p.meals).length && !p.pots.length && !Object.keys(p.spent).length && !p.moves.length;
 
 /** Reads the stored value: { overrides, lists, plan }, or the older flat object of overrides. */
 function parseStored(raw: string | null | undefined): Food {
@@ -158,8 +173,10 @@ export const onRequestGet = authed(async ({ env }, userId) => {
  * Body: { overrides: { income?, rent?, subs?, other?, days? },
  *         lists?: { income?|rent?|subs?|other?: { removed: number[], added: { id, label, amount }[] } },
  *         plan?: { meals: { "YYYY-MM-DD:meal": text }, pots: { id, name, slots: string[] }[],
- *                 spent: { "YYYY-MM-DD" | "YYYY-MM-DD:meal": amount } },
- *         daysFrom?: "month" | "payday" | "custom", range?: { from, to } (with "custom") }.
+ *                 spent: { "YYYY-MM-DD" | "YYYY-MM-DD:meal": amount },
+ *                 moves: { id, from, to, amount, batch? }[] (from/to: "YYYY-MM-DD" | "YYYY-MM-DD:meal";
+ *                 moves made together share a batch) },
+ *         daysFrom?: "month" | "payday" ("custom", a time span, is the default and not stored), range?: { from, to } }.
  * Empty objects clear them.
  */
 export const onRequestPut = authed(async ({ request, env }, userId) => {

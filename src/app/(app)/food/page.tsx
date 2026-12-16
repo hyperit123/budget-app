@@ -29,8 +29,10 @@ type Meal = "breakfast" | "lunch" | "dinner";
 type Slot = string;
 /** Meals pooled into one amount to spend together, e.g. a big shop for three dinners. */
 type Pot = { id: string; name: string; slots: Slot[] };
+/** Money moved to cover a minus: from a meal ("YYYY-MM-DD:lunch") or a day ("YYYY-MM-DD") to a meal or a day. */
+type Move = { id: string; from: string; to: string; amount: number; batch?: string };
 /** spent: what was actually used, in kr: on a whole day ("YYYY-MM-DD") or on one meal ("YYYY-MM-DD:lunch"). */
-type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number> };
+type Plan = { meals: Record<Slot, string>; pots: Pot[]; spent?: Record<string, number>; moves?: Move[] };
 /** What "Days to cover" counts: the days of the calendar month shown, the pay period, or dates picked by hand. */
 type DaysFrom = "month" | "payday" | "custom";
 /** Picked dates, both counted: "YYYY-MM-DD". */
@@ -126,7 +128,7 @@ const normalize = (f: FoodData): FoodData => ({
   overrides: f.overrides ?? {},
   lists: f.lists ?? {},
   plan: f.plan ?? EMPTY_PLAN,
-  daysFrom: f.daysFrom ?? "month",
+  daysFrom: f.daysFrom ?? "custom",
   ...(f.range ? { range: f.range } : {}),
 });
 
@@ -243,7 +245,7 @@ function useFoodEdits(saved: FoodData) {
     overrides,
     lists,
     plan,
-    daysFrom: data.daysFrom ?? "month",
+    daysFrom: data.daysFrom ?? "custom",
     status,
     set: (key: FieldKey, value: string) => update({ ...data, overrides: { ...overrides, [key]: value } }),
     reset: (key: FieldKey) => {
@@ -254,9 +256,10 @@ function useFoodEdits(saved: FoodData) {
     resetAll: () => update({ ...data, overrides: {}, lists: {} }),
     setPlan: (next: Plan) => update({ ...data, plan: next }),
     range: data.range,
+    // Built on what is pending, so a change made in the same moment is not lost.
     setDaysFrom: (daysFrom: DaysFrom, range?: Range) =>
-      update({ ...data, daysFrom, ...(range ? { range } : {}) }),
-    setRange: (range: Range) => update({ ...data, daysFrom: "custom", range }),
+      update({ ...(pending.current ?? data), daysFrom, ...(range ? { range } : {}) }),
+    setRange: (range: Range) => update({ ...(pending.current ?? data), daysFrom: "custom", range }),
     removeItem: (key: ListKey, item: SourceItem) =>
       editList(key, (e) =>
         item.recurringId !== undefined
@@ -343,6 +346,12 @@ function Calculator({
   /** The default picked dates: from today until the day before pay day. */
   const defaultRange: Range = { from: today, to: dateKey(payEnd) };
   const picked = range ?? defaultRange;
+  // A time span is the default. With no dates saved yet, save today until pay day once, so the span
+  // stays put instead of starting a day later each morning.
+  useEffect(() => {
+    if (daysFrom === "custom" && !range) setRange(defaultRange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daysFrom, range]);
 
   /** The days the money has to cover, first and last both counted. */
   let span =
@@ -396,11 +405,8 @@ function Calculator({
 
   // Where today is in those days: what was used before today, and what is left for today on.
   const potSlots = useMemo(() => new Set(plan.pots.flatMap((p) => p.slots)), [plan.pots]);
-  const usedOn = (d: Date) => {
-    const typed = plan.spent?.[dateKey(d)];
-    if (typed !== undefined) return typed;
-    return mealsUsed(plan, (s) => potSlots.has(s), d, perMeal);
-  };
+  const money: Money = { plan, perDay, perMeal, inPot: (s) => potSlots.has(s), span };
+  const usedOn = (d: Date) => dayUsed(money, d);
   const todayDate = slotDate(today);
   const notStarted = todayDate < span.start;
   const ended = todayDate > span.end;
@@ -490,9 +496,9 @@ function Calculator({
               <span className="text-xs text-n-500">Count days from:</span>
               {(
                 [
+                  { key: "custom", label: "Time span" },
                   { key: "month", label: "Calendar month" },
                   { key: "payday", label: "Pay period" },
-                  { key: "custom", label: "Time span" },
                 ] as const
               ).map((o) => (
                 <button
@@ -564,7 +570,7 @@ function Calculator({
           {MEALS.map((m) => {
             const slot = slotOf(todayDate, m.key);
             const planned = !!plan.meals[slot]?.trim() || potSlots.has(slot);
-            const mealLeft = perMeal - mealUsed(plan, (s) => potSlots.has(s), slot, perMeal);
+            const mealLeft = leftOfMeal(money, slot);
             return (
               <label key={m.key} className="flex items-center gap-2 text-sm text-n-500" title={m.label}>
                 <Icon name={m.icon} className="text-lg" />
@@ -576,7 +582,7 @@ function Calculator({
                   className="min-w-0 flex-1 !py-1.5"
                 />
                 <span
-                  title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)} today`}
+                  title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))} today`}
                   className={`w-16 shrink-0 text-right text-xs tabular-nums ${mealLeft < 0 ? "text-spend-300" : "text-n-500"}`}
                 >
                   {formatCurrency(mealLeft)}
@@ -588,12 +594,13 @@ function Calculator({
             <span className="min-w-0 flex-1">Day total</span>
             <b className="font-semibold tabular-nums text-ink">{formatCurrency(usedOn(todayDate))}</b>
             <span
-              title={`Left of today's ${formatCurrency(perDay)}`}
-              className={`w-16 shrink-0 text-right text-xs tabular-nums ${perDay - usedOn(todayDate) < 0 ? "text-spend-300" : "text-n-500"}`}
+              title={`Left of today's ${formatCurrency(moneyOfDay(money, today))}`}
+              className={`w-16 shrink-0 text-right text-xs tabular-nums ${leftOfDay(money, todayDate) < 0 ? "text-spend-300" : "text-n-500"}`}
             >
-              {formatCurrency(perDay - usedOn(todayDate))}
+              {formatCurrency(leftOfDay(money, todayDate))}
             </span>
           </div>
+          <DayCover money={money} day={todayDate} onChange={setPlan} />
         </section>
 
         <section className="card elev-sm min-w-0 gap-1 p-4 sm:p-5">
@@ -700,6 +707,7 @@ function Calculator({
         plan={plan}
         perDay={perDay}
         perMeal={perMeal}
+        span={span}
         onChange={setPlan}
         anchor={anchor}
         setAnchor={setAnchor}
@@ -909,6 +917,276 @@ function withMealSpent(plan: Plan, slot: Slot, text: string): Plan {
   return { ...plan, spent };
 }
 
+/* ----------------------------------------------------- covering a minus */
+
+/** What the money figures need: the plan, one day's and one meal's money, and the days the money covers. */
+type Money = {
+  plan: Plan;
+  perDay: number;
+  perMeal: number;
+  inPot: (slot: Slot) => boolean;
+  span: { start: Date; end: Date };
+};
+
+/** Tiny leftovers from adding and subtracting amounts count as nothing. */
+const rest = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
+const movedTo = (plan: Plan, match: (to: string) => boolean) =>
+  (plan.moves ?? []).reduce((sum, mv) => (match(mv.to) ? sum + mv.amount : sum), 0);
+const movedFrom = (plan: Plan, match: (from: string) => boolean) =>
+  (plan.moves ?? []).reduce((sum, mv) => (match(mv.from) ? sum + mv.amount : sum), 0);
+
+/** One meal's money: its share, plus what was moved to it and minus what was moved away. */
+const moneyOfMeal = (m: Money, slot: Slot) =>
+  m.perMeal + movedTo(m.plan, (k) => k === slot) - movedFrom(m.plan, (k) => k === slot);
+/** One day's money: its share, plus what was moved to the day (or one of its meals) from elsewhere, minus what went elsewhere. */
+const moneyOfDay = (m: Money, day: string) =>
+  m.perDay + movedTo(m.plan, (k) => k.slice(0, 10) === day) - movedFrom(m.plan, (k) => k.slice(0, 10) === day);
+/** What a day used: the amount typed in, or else what its planned meals come to. */
+const dayUsed = (m: Money, d: Date) => m.plan.spent?.[dateKey(d)] ?? mealsUsed(m.plan, m.inPot, d, m.perMeal);
+const leftOfMeal = (m: Money, slot: Slot) => rest(moneyOfMeal(m, slot) - mealUsed(m.plan, m.inPot, slot, m.perMeal));
+const leftOfDay = (m: Money, d: Date) => rest(moneyOfDay(m, dateKey(d)) - dayUsed(m, d));
+
+/** Somewhere money can be taken from, and how much of it is there. */
+type CoverFrom = { from: string; label: string; available: number };
+/** A meal (or a whole day) that used more than its money, and where that could be covered from. */
+type Deficit = { to: string; label: string; amount: number; meals: CoverFrom[]; days: CoverFrom[] };
+
+/** The minuses on a day: each meal over its money, or else the day over its money (a whole-day amount typed in). */
+function deficitsOn(m: Money, d: Date): Deficit[] {
+  const key = dateKey(d);
+  const meals = MEALS.map((x) => {
+    const slot = slotOf(d, x.key);
+    return { slot, label: x.label, left: leftOfMeal(m, slot) };
+  });
+  const dayLeft = leftOfDay(m, d);
+  if (!meals.some((x) => x.left < 0) && dayLeft >= 0) return [];
+
+  // Other days of the time span that have money left (capped, so a huge span stays quick).
+  const days: CoverFrom[] = [];
+  let x = m.span.start;
+  for (let i = 0; i < 400 && x <= m.span.end; i++, x = addDays(x, 1)) {
+    if (dateKey(x) === key) continue;
+    const left = leftOfDay(m, x);
+    if (left > 0) days.push({ from: dateKey(x), label: shortDay(x), available: left });
+  }
+  const out: Deficit[] = meals
+    .filter((x) => x.left < 0)
+    .map((x) => ({
+      to: x.slot,
+      label: x.label,
+      amount: -x.left,
+      meals: meals.filter((y) => y.slot !== x.slot && y.left > 0).map((y) => ({ from: y.slot, label: y.label, available: y.left })),
+      days,
+    }));
+  if (!out.length) out.push({ to: key, label: "The day", amount: -dayLeft, meals: [], days });
+  return out;
+}
+
+const keyLabel = (k: string) => (k.length > 10 ? MEALS.find((x) => x.key === k.slice(11))!.label : shortDay(slotDate(k)));
+/** One move, as it reads on a day it touches. */
+function moveText(mv: Move, day: string) {
+  const amount = formatCurrency(mv.amount);
+  const toDay = mv.to.slice(0, 10);
+  const fromDay = mv.from.slice(0, 10);
+  if (toDay === fromDay) return `${keyLabel(mv.to)} took ${amount} from ${keyLabel(mv.from)}`;
+  if (toDay === day) return `${mv.to.length > 10 ? `${keyLabel(mv.to)} took` : "Took"} ${amount} from ${keyLabel(mv.from)}`;
+  return `Gave ${amount} to ${shortDay(slotDate(toDay))}${mv.to.length > 10 ? ` (${keyLabel(mv.to)})` : ""}`;
+}
+
+/**
+ * Splits an amount between sources as evenly as their money allows: each gives an equal share, and a
+ * source with less than its share gives all it has, the others making up the rest. Returns what each gives.
+ */
+function splitAcross(amount: number, available: number[]): number[] {
+  const order = available.map((a, i) => i).sort((a, b) => available[a] - available[b]);
+  const out = available.map(() => 0);
+  let remaining = amount;
+  order.forEach((i, n) => {
+    const take = Math.min(available[i], remaining / (order.length - n));
+    out[i] = take;
+    remaining -= take;
+  });
+  return out;
+}
+
+/** Moves made together (one split over several days) read as one line on the day that took the money. */
+function groupText(group: Move[]) {
+  const first = group[0];
+  const total = formatCurrency(group.reduce((sum, mv) => sum + mv.amount, 0));
+  const days = group.map((mv) => keyLabel(mv.from));
+  const who = first.to.length > 10 ? `${keyLabel(first.to)} took` : "Took";
+  return `${who} ${total} from ${days.length <= 2 ? days.join(" and ") : `${days.length} days`}`;
+}
+
+/**
+ * When a meal (or the day) is over its money: a Cover button that lists where the money can come
+ * from (another meal that day, or another day of the time span with money left), and the moves
+ * already made on the day, each with Undo. A move takes at most what its source has left.
+ */
+function DayCover({
+  money,
+  day,
+  onChange,
+  compact,
+}: {
+  money: Money;
+  day: Date;
+  onChange: (plan: Plan) => void;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  /** The days ticked in the open picker, to take money from together. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const key = dateKey(day);
+  const deficits = deficitsOn(money, day);
+  const moves = (money.plan.moves ?? []).filter((mv) => mv.from.slice(0, 10) === key || mv.to.slice(0, 10) === key);
+  if (!deficits.length && !moves.length) return null;
+
+  /** Takes the money from one or more places: a meal, or the ticked days (split as evenly as their money allows). */
+  const cover = (d: Deficit, from: CoverFrom[]) => {
+    const amounts = splitAcross(d.amount, from.map((f) => f.available));
+    const batch = newId();
+    const made: Move[] = from
+      .map((f, i) => ({ id: newId(), from: f.from, to: d.to, amount: amounts[i], batch }))
+      .filter((mv) => mv.amount > 0.005);
+    if (!made.length) return;
+    onChange({ ...money.plan, moves: [...(money.plan.moves ?? []), ...made] });
+    setOpen(null);
+    setPicked([]);
+  };
+  const undo = (ids: string[]) =>
+    onChange({ ...money.plan, moves: (money.plan.moves ?? []).filter((mv) => !ids.includes(mv.id)) });
+
+  // What the day shows of its moves: money that came in from several days together is one line.
+  const lines: Move[][] = [];
+  const together = new Map<string, Move[]>();
+  for (const mv of moves) {
+    const incoming = mv.to.slice(0, 10) === key && mv.from.slice(0, 10) !== key;
+    const group = incoming && mv.batch ? together.get(mv.batch + mv.to) : undefined;
+    if (group) {
+      group.push(mv);
+      continue;
+    }
+    const line = [mv];
+    lines.push(line);
+    if (incoming && mv.batch) together.set(mv.batch + mv.to, line);
+  }
+  const lineText = (line: Move[]) => (line.length > 1 ? groupText(line) : moveText(line[0], key));
+  const size = compact ? "text-[11px]" : "text-xs";
+
+  return (
+    <div className={`mt-2 flex flex-col gap-1.5 border-t border-line pt-2 ${size}`} role="group" aria-label={`Minus ${shortDay(day)}`}>
+      {deficits.map((d) => (
+        <div key={d.to} className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-spend-300">
+              {d.label} is {formatCurrency(d.amount)} over
+            </span>
+            <button
+              type="button"
+              aria-expanded={open === d.to}
+              aria-label={`Cover ${d.label.toLowerCase()} ${shortDay(day)}`}
+              onClick={() => {
+                setOpen(open === d.to ? null : d.to);
+                setPicked([]);
+              }}
+              className="btn !min-h-0 shrink-0 rounded-full border border-line px-2 py-0.5"
+            >
+              Cover
+            </button>
+          </div>
+          {open === d.to && (
+            <div className="flex flex-col gap-1.5 rounded-lg border border-line p-2 text-n-500">
+              {d.meals.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="w-full">From another meal that day</span>
+                  {d.meals.map((s) => (
+                    <button
+                      key={s.from}
+                      type="button"
+                      onClick={() => cover(d, [s])}
+                      className="btn !min-h-0 rounded-full border border-line px-2 py-0.5 text-ink"
+                    >
+                      {s.label} · {formatCurrency(s.available)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {d.days.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span>From other days: tick one or more</span>
+                    <button
+                      type="button"
+                      onClick={() => setPicked(picked.length === d.days.length ? [] : d.days.map((x) => x.from))}
+                      className="btn btn-ghost !min-h-0 shrink-0 !p-0 text-[11px]"
+                    >
+                      {picked.length === d.days.length ? "None" : "All"}
+                    </button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={`Days to take from for ${d.label.toLowerCase()} ${shortDay(day)}`}
+                    className="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-md border border-line p-1"
+                  >
+                    {d.days.map((s) => (
+                      <label key={s.from} className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-sunken">
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(s.from)}
+                          onChange={(e) => setPicked(e.target.checked ? [...picked, s.from] : picked.filter((x) => x !== s.from))}
+                          aria-label={`${s.label}, ${formatCurrency(s.available)} left`}
+                          className="h-3.5 w-3.5 shrink-0 accent-accent-500"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-ink">{s.label}</span>
+                        <span className="shrink-0 tabular-nums">{formatCurrency(s.available)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {(() => {
+                    const chosen = d.days.filter((x) => picked.includes(x.from));
+                    const take = Math.min(
+                      d.amount,
+                      chosen.reduce((sum, x) => sum + x.available, 0),
+                    );
+                    return (
+                      <button
+                        type="button"
+                        disabled={!chosen.length}
+                        onClick={() => cover(d, chosen)}
+                        className="btn btn-primary !min-h-0 self-start rounded-full px-2.5 py-1 text-[11px]"
+                      >
+                        {chosen.length
+                          ? `Take ${formatCurrency(take)} from ${chosen.length} ${chosen.length === 1 ? "day" : "days"}`
+                          : "Take from the ticked days"}
+                      </button>
+                    );
+                  })()}
+                </div>
+              )}
+              {!d.meals.length && !d.days.length && <span>No money left to move.</span>}
+            </div>
+          )}
+        </div>
+      ))}
+      {lines.map((line) => (
+        <div key={line[0].id} className="flex items-center justify-between gap-1.5 text-n-500">
+          <span className="min-w-0">{lineText(line)}</span>
+          <button
+            type="button"
+            onClick={() => undo(line.map((mv) => mv.id))}
+            aria-label={`Undo: ${lineText(line)}`}
+            title="Undo"
+            className="btn btn-ghost !min-h-0 shrink-0 !p-0.5"
+          >
+            <Icon name="arrow-counter-clockwise" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** "Wed 4 – Fri 6 Dec · 6 meals" */
 function describeSlots(slots: Slot[]) {
   const days = [...new Set(slots.map((s) => s.slice(0, 10)))].sort();
@@ -926,6 +1204,7 @@ function MealPlan({
   plan,
   perDay,
   perMeal,
+  span,
   onChange,
   anchor,
   setAnchor,
@@ -933,6 +1212,8 @@ function MealPlan({
   plan: Plan;
   perDay: number;
   perMeal: number;
+  /** The days the money covers: where a minus can take money from. */
+  span: { start: Date; end: Date };
   onChange: (plan: Plan) => void;
   anchor: Date;
   setAnchor: (d: Date) => void;
@@ -940,6 +1221,8 @@ function MealPlan({
   const [view, setView] = useState<"week" | "month">("week");
   const [selected, setSelected] = useState<Set<Slot>>(new Set());
   const [potName, setPotName] = useState("");
+  /** The meal to write on every picked meal. */
+  const [mealName, setMealName] = useState("");
   /** Which meals tapping a day (or "Every day") picks. */
   const [sections, setSections] = useState<Set<Meal>>(() => new Set(MEALS.map((m) => m.key)));
   const sectionMeals = MEALS.filter((m) => sections.has(m.key));
@@ -971,6 +1254,8 @@ function MealPlan({
     return map;
   }, [plan.pots]);
 
+  const money: Money = { plan, perDay, perMeal, inPot: (s) => potOf.has(s), span };
+
   const toggle = (slots: Slot[]) => {
     const free = slots.filter((s) => !potOf.has(s));
     if (!free.length) return;
@@ -1001,8 +1286,6 @@ function MealPlan({
 
   /** What a day's meals come to: amounts typed per meal, else planned meals at one meal's money each. */
   const plannedFor = (d: Date) => mealsUsed(plan, (s) => potOf.has(s), d, perMeal);
-  /** What a day used: the amount typed in, or else what its planned meals come to. */
-  const usedOn = (d: Date) => plan.spent?.[dateKey(d)] ?? plannedFor(d);
 
   const combine = () => {
     if (!selected.size) return;
@@ -1013,6 +1296,18 @@ function MealPlan({
     });
     setSelected(new Set());
     setPotName("");
+  };
+
+  /** Writes one meal on every picked meal (an empty one clears them), then lets go of the picks. */
+  const nameSelected = (text: string) => {
+    const meals = { ...plan.meals };
+    for (const slot of selected) {
+      if (text) meals[slot] = text;
+      else delete meals[slot];
+    }
+    onChange({ ...plan, meals });
+    setSelected(new Set());
+    setMealName("");
   };
 
   const removePot = (id: string) => onChange({ ...plan, pots: plan.pots.filter((p) => p.id !== id) });
@@ -1106,7 +1401,7 @@ function MealPlan({
       <p className="m-0 text-xs text-n-500">
         {view === "week"
           ? "Write what you plan to eat. Tap a meal's amount (or a day's name) to pick it, then put the picked meals together into one pot."
-          : "Tap days to pick their meals, then put them together into one pot. Switch to Week to write what you'll eat."}{" "}
+          : "Tap days to pick their meals, then give them a meal or put them together into one pot."}{" "}
         Each meal is worth {formatCurrency(perMeal)}.
       </p>
 
@@ -1216,7 +1511,7 @@ function MealPlan({
                   <span className="text-[11px] text-n-500">Used per meal</span>
                   {MEALS.map((m) => {
                     const slot = slotOf(d, m.key);
-                    const left = perMeal - mealUsed(plan, (s) => potOf.has(s), slot, perMeal);
+                    const left = leftOfMeal(money, slot);
                     return (
                       <label key={m.key} className="flex items-center gap-1 text-[11px] text-n-500" title={m.label}>
                         <Icon name={m.icon} />
@@ -1230,7 +1525,7 @@ function MealPlan({
                           className="min-w-0 flex-1 !py-0.5 text-[12px]"
                         />
                         <span
-                          title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)}`}
+                          title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))}`}
                           className={`shrink-0 text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
                         >
                           {formatCurrency(left)}
@@ -1241,11 +1536,12 @@ function MealPlan({
                 </div>
                 <DaySpent
                   day={shortDay(d)}
-                  perDay={perDay}
+                  perDay={moneyOfDay(money, key)}
                   spent={plan.spent?.[key]}
                   planned={plannedFor(d)}
                   onChange={(text) => setSpent(key, text)}
                 />
+                <DayCover money={money} day={d} onChange={onChange} compact />
               </div>
             );
           })}
@@ -1300,7 +1596,7 @@ function MealPlan({
             {MEALS.map((m, i) => {
               const slot = slotOf(panelDate, m.key);
               const planned = !!plan.meals[slot]?.trim() || potOf.has(slot);
-              const left = perMeal - mealUsed(plan, (s) => potOf.has(s), slot, perMeal);
+              const left = leftOfMeal(money, slot);
               return (
                 <label key={m.key} className="flex items-center gap-2 text-[12px] text-n-500">
                   <Icon name={m.icon} />
@@ -1315,7 +1611,7 @@ function MealPlan({
                     className="w-16 text-right"
                   />
                   <span
-                    title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)}`}
+                    title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))}`}
                     className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
                   >
                     {formatCurrency(left)}
@@ -1327,12 +1623,13 @@ function MealPlan({
           <DaySpent
             key={panelKey}
             day={shortDay(panelDate)}
-            perDay={perDay}
+            perDay={moneyOfDay(money, panelKey)}
             spent={plan.spent?.[panelKey]}
             planned={plannedFor(panelDate)}
             onChange={(text) => setSpent(panelKey, text)}
             onEnter={() => moveDay(1, true)}
           />
+          <DayCover money={money} day={panelDate} onChange={onChange} />
           <p className="m-0 mt-1.5 text-[11px] text-n-500">
             Type per meal, or the whole day in Spent. Press Enter in Spent to go on to the next day.
           </p>
@@ -1352,7 +1649,7 @@ function MealPlan({
               const pickedCount = daySlots.filter((s) => selected.has(s)).length;
               const dayPots = [...new Set(daySlots.map((s) => potOf.get(s)).filter(Boolean))] as Pot[];
               const dinner = plan.meals[slotOf(d, "dinner")];
-              const left = perDay - usedOn(d);
+              const left = leftOfDay(money, d);
               return (
                 <button
                   key={key}
@@ -1395,38 +1692,67 @@ function MealPlan({
       )}
 
       {selected.size > 0 && (
-        <form
-          className="flex flex-wrap items-center gap-2 rounded-xl bg-sunken p-2.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            combine();
-          }}
-        >
-          <div className="flex flex-col">
-            <b className="font-display text-xl font-semibold leading-tight tabular-nums">
-              {formatCurrency(selected.size * perMeal)}
-            </b>
-            <span className="text-xs text-n-500">
-              {selected.size} {selected.size === 1 ? "meal" : "meals"} over {pickedDays}{" "}
-              {pickedDays === 1 ? "day" : "days"}
-            </span>
+        <div className="flex flex-col gap-2 rounded-xl bg-sunken p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col">
+              <b className="font-display text-xl font-semibold leading-tight tabular-nums">
+                {formatCurrency(selected.size * perMeal)}
+              </b>
+              <span className="text-xs text-n-500">
+                {selected.size} {selected.size === 1 ? "meal" : "meals"} over {pickedDays}{" "}
+                {pickedDays === 1 ? "day" : "days"}
+              </span>
+            </div>
+            <button type="button" onClick={() => setSelected(new Set())} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+              Clear picks
+            </button>
           </div>
-          <input
-            aria-label="Pot name"
-            placeholder="Name, e.g. Taco week"
-            value={potName}
-            maxLength={60}
-            onChange={(e) => setPotName(e.target.value)}
-            className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
-          />
-          <button type="submit" className="btn btn-primary !min-h-0 !py-1 text-xs">
-            <Icon name="plus" />
-            Put together
-          </button>
-          <button type="button" onClick={() => setSelected(new Set())} className="btn btn-ghost !min-h-0 !p-1 text-xs">
-            Clear
-          </button>
-        </form>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (mealName.trim()) nameSelected(mealName.trim());
+            }}
+          >
+            <input
+              aria-label="Meal for the picked meals"
+              placeholder="Meal for all of them, e.g. Pasta"
+              value={mealName}
+              maxLength={60}
+              onChange={(e) => setMealName(e.target.value)}
+              className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
+            />
+            <button type="submit" disabled={!mealName.trim()} className="btn btn-primary !min-h-0 !py-1 text-xs">
+              <Icon name="check" />
+              Set meal
+            </button>
+            {[...selected].some((slot) => plan.meals[slot]) && (
+              <button type="button" onClick={() => nameSelected("")} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+                Clear meals
+              </button>
+            )}
+          </form>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              combine();
+            }}
+          >
+            <input
+              aria-label="Pot name"
+              placeholder="Pot name, e.g. Taco week"
+              value={potName}
+              maxLength={60}
+              onChange={(e) => setPotName(e.target.value)}
+              className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
+            />
+            <button type="submit" className="btn btn-primary !min-h-0 !py-1 text-xs">
+              <Icon name="plus" />
+              Put together
+            </button>
+          </form>
+        </div>
       )}
 
       {pots.length > 0 && (
