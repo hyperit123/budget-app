@@ -546,6 +546,56 @@ function Calculator({
           )}
         </section>
 
+        {/* The right-hand side: a bubble for what each meal used today above the figures. On a phone the
+            bubble comes first on the page, ahead of the form. */}
+        <div className="contents md:flex md:min-w-0 md:flex-col md:gap-6">
+        {/* What each meal used today: the same amounts as the meal plan's day boxes, so typing here or there updates both. */}
+        <section
+          role="group"
+          aria-label="Used per meal today"
+          className="card elev-sm min-w-0 gap-2 p-4 max-md:order-first sm:p-5"
+        >
+          <SectionHead title="Used per meal" hint={`Today · ${formatWeekday(todayDate)}`} />
+          <div className="-mt-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.08em] text-n-500" aria-hidden="true">
+            <span className="w-[1.125rem] shrink-0" />
+            <span className="min-w-0 flex-1 px-1.5">Used</span>
+            <span className="w-16 shrink-0 text-right">Left</span>
+          </div>
+          {MEALS.map((m) => {
+            const slot = slotOf(todayDate, m.key);
+            const planned = !!plan.meals[slot]?.trim() || potSlots.has(slot);
+            const mealLeft = perMeal - mealUsed(plan, (s) => potSlots.has(s), slot, perMeal);
+            return (
+              <label key={m.key} className="flex items-center gap-2 text-sm text-n-500" title={m.label}>
+                <Icon name={m.icon} className="text-lg" />
+                <AmountInput
+                  label={`Used on ${m.label.toLowerCase()} today`}
+                  value={plan.spent?.[slot]}
+                  placeholder={planned ? String(Math.round(perMeal)) : "0"}
+                  onChange={(text) => setPlan(withMealSpent(plan, slot, text))}
+                  className="min-w-0 flex-1 !py-1.5"
+                />
+                <span
+                  title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(perMeal)} today`}
+                  className={`w-16 shrink-0 text-right text-xs tabular-nums ${mealLeft < 0 ? "text-spend-300" : "text-n-500"}`}
+                >
+                  {formatCurrency(mealLeft)}
+                </span>
+              </label>
+            );
+          })}
+          <div className="mt-0.5 flex items-center gap-2 border-t border-line pt-2.5 text-sm text-n-500">
+            <span className="min-w-0 flex-1">Day total</span>
+            <b className="font-semibold tabular-nums text-ink">{formatCurrency(usedOn(todayDate))}</b>
+            <span
+              title={`Left of today's ${formatCurrency(perDay)}`}
+              className={`w-16 shrink-0 text-right text-xs tabular-nums ${perDay - usedOn(todayDate) < 0 ? "text-spend-300" : "text-n-500"}`}
+            >
+              {formatCurrency(perDay - usedOn(todayDate))}
+            </span>
+          </div>
+        </section>
+
         <section className="card elev-sm min-w-0 gap-1 p-4 sm:p-5">
           <div className="flex justify-between py-1.5 text-sm text-n-500">
             <span>Total fixed costs</span>
@@ -644,6 +694,7 @@ function Calculator({
             </p>
           </div>
         </section>
+        </div>
       </div>
       <MealPlan
         plan={plan}
@@ -848,6 +899,16 @@ const mealUsed = (plan: Plan, inPot: (slot: Slot) => boolean, slot: Slot, perMea
 const mealsUsed = (plan: Plan, inPot: (slot: Slot) => boolean, d: Date, perMeal: number) =>
   MEALS.reduce((sum, m) => sum + mealUsed(plan, inPot, slotOf(d, m.key), perMeal), 0);
 
+/** The plan with one meal's used amount typed in (or cleared). The day's own total is let go, so the meals add up to it instead. */
+function withMealSpent(plan: Plan, slot: Slot, text: string): Plan {
+  const spent = { ...(plan.spent ?? {}) };
+  delete spent[slot.slice(0, 10)];
+  const n = parseAmount(text);
+  if (Number.isFinite(n)) spent[slot] = n;
+  else delete spent[slot];
+  return { ...plan, spent };
+}
+
 /** "Wed 4 – Fri 6 Dec · 6 meals" */
 function describeSlots(slots: Slot[]) {
   const days = [...new Set(slots.map((s) => s.slice(0, 10)))].sort();
@@ -936,15 +997,7 @@ function MealPlan({
     onChange({ ...plan, spent });
   };
 
-  /** One meal's amount. The day's own total is let go, so the meals add up to it instead. */
-  const setMealSpent = (slot: Slot, text: string) => {
-    const spent = { ...(plan.spent ?? {}) };
-    delete spent[slot.slice(0, 10)];
-    const n = parseAmount(text);
-    if (Number.isFinite(n)) spent[slot] = n;
-    else delete spent[slot];
-    onChange({ ...plan, spent });
-  };
+  const setMealSpent = (slot: Slot, text: string) => onChange(withMealSpent(plan, slot, text));
 
   /** What a day's meals come to: amounts typed per meal, else planned meals at one meal's money each. */
   const plannedFor = (d: Date) => mealsUsed(plan, (s) => potOf.has(s), d, perMeal);
