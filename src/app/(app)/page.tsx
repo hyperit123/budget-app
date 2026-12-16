@@ -7,7 +7,8 @@ import { dailyAllowance, formatCurrency, looseCash as looseCashOf, monthStart, n
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Dashboard } from "@/lib/types";
 import { CategoryBars, MonthlyBars } from "@/components/charts";
-import { Form, Icon, Loaded, PageHeader, SectionHead, StatCard, SubmitButton } from "@/components/ui";
+import PayDayEditor from "@/components/PayDayEditor";
+import { Icon, Loaded, PageHeader, SectionHead, StatCard } from "@/components/ui";
 
 const signed = (n: number) => (n < 0 ? `−${formatCurrency(-n)}` : `+${formatCurrency(n)}`);
 
@@ -69,7 +70,7 @@ export default function DashboardPage() {
                 <div className="mt-1.5 flex items-baseline gap-2.5">
                   <span
                     className={`font-display text-[52px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[76px] ${
-                      allowance.amount < 0 ? "text-spend-300" : ""
+                      allowance.amount < 0 ? "text-danger" : ""
                     }`}
                   >
                     {formatCurrency(allowance.amount)}
@@ -97,36 +98,21 @@ export default function DashboardPage() {
                   <span>{cycle.endLabel}</span>
                 </div>
 
-                <Form
-                  keepValues
-                  className="flex items-center gap-2 border-t border-line pt-3.5"
-                  onSubmit={async (v) => {
-                    const { payday_of_month } = await put<{ payday_of_month: number }>("/api/settings", v);
+                <PayDayEditor
+                  payday={d.payday}
+                  className="border-t border-line pt-3.5"
+                  onSave={async (day) => {
+                    const { payday_of_month } = await put<{ payday_of_month: number }>("/api/settings", {
+                      payday_of_month: day,
+                    });
                     setData<Dashboard>(key, (cur) => ({ ...cur, payday: payday_of_month }));
                     revalidate();
                   }}
-                >
-                  <label htmlFor="payday_of_month" className="mr-auto min-w-0 text-[13px] text-n-500">
-                    Pay day of month
-                  </label>
-                  <input
-                    id="payday_of_month"
-                    name="payday_of_month"
-                    type="number"
-                    min="1"
-                    max="28"
-                    defaultValue={d.payday}
-                    key={d.payday}
-                    className="input !min-h-9 w-16 !px-2.5"
-                  />
-                  <SubmitButton variant="secondary" className="!min-h-9 shrink-0 whitespace-nowrap !px-3.5">
-                    Save
-                  </SubmitButton>
-                </Form>
+                />
               </div>
             </section>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               <StatCard icon="arrow-down-left" tone="income" label="Income this month" value={formatCurrency(d.income)} />
               <StatCard
                 icon="arrow-up-right"
@@ -147,6 +133,7 @@ export default function DashboardPage() {
               <StatCard
                 icon="wallet"
                 label="Net available"
+                className="col-span-2 sm:col-span-1"
                 value={formatCurrency(net)}
                 breakdown={[
                   { label: "From savings accounts", value: formatCurrency(d.fromSavings) },

@@ -541,7 +541,7 @@ function Calculator({
           {status && (
             <p
               role={status === "error" ? "alert" : "status"}
-              className={`m-0 text-xs ${status === "error" ? "text-spend-300" : "text-n-500"}`}
+              className={`m-0 text-xs ${status === "error" ? "text-danger" : "text-n-500"}`}
             >
               {status === "saving"
                 ? "Saving…"
@@ -583,7 +583,7 @@ function Calculator({
                 />
                 <span
                   title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))} today`}
-                  className={`w-16 shrink-0 text-right text-xs tabular-nums ${mealLeft < 0 ? "text-spend-300" : "text-n-500"}`}
+                  className={`w-16 shrink-0 text-right text-xs tabular-nums ${mealLeft < 0 ? "text-danger" : "text-n-500"}`}
                 >
                   {formatCurrency(mealLeft)}
                 </span>
@@ -595,7 +595,7 @@ function Calculator({
             <b className="font-semibold tabular-nums text-ink">{formatCurrency(usedOn(todayDate))}</b>
             <span
               title={`Left of today's ${formatCurrency(moneyOfDay(money, today))}`}
-              className={`w-16 shrink-0 text-right text-xs tabular-nums ${leftOfDay(money, todayDate) < 0 ? "text-spend-300" : "text-n-500"}`}
+              className={`w-16 shrink-0 text-right text-xs tabular-nums ${leftOfDay(money, todayDate) < 0 ? "text-danger" : "text-n-500"}`}
             >
               {formatCurrency(leftOfDay(money, todayDate))}
             </span>
@@ -610,7 +610,7 @@ function Calculator({
           </div>
           <div className="flex justify-between py-1.5 text-sm text-n-500">
             <span>Left for the period</span>
-            <b className={`font-semibold tabular-nums ${negative ? "text-spend-300" : "text-ink"}`}>
+            <b className={`font-semibold tabular-nums ${negative ? "text-danger" : "text-ink"}`}>
               {formatCurrency(left)}
             </b>
           </div>
@@ -619,7 +619,7 @@ function Calculator({
             <div className="text-xs font-semibold uppercase tracking-[0.1em] text-accent-300">Food per day</div>
             <div
               className={`mt-1.5 font-display text-[48px] font-semibold leading-none tracking-[-0.04em] tabular-nums sm:text-[60px] ${
-                negative ? "text-spend-300" : ""
+                negative ? "text-danger" : ""
               }`}
             >
               {formatCurrency(perDay)}
@@ -639,7 +639,7 @@ function Calculator({
                 <Icon name={m.icon} className="text-lg text-n-500" />
                 <div
                   className={`mt-1 font-display text-lg font-semibold tabular-nums sm:text-xl ${
-                    negative ? "text-spend-300" : ""
+                    negative ? "text-danger" : ""
                   }`}
                 >
                   {formatCurrency(perMeal)}
@@ -650,7 +650,7 @@ function Calculator({
           </div>
 
           {negative && (
-            <p role="alert" className="m-0 mt-3 text-center text-[13px] text-spend-300">
+            <p role="alert" className="m-0 mt-3 text-center text-[13px] text-danger">
               Fixed costs are higher than income.
             </p>
           )}
@@ -671,7 +671,7 @@ function Calculator({
             </div>
             <div className="flex justify-between py-1 text-sm text-n-500">
               <span>Left now</span>
-              <b className={`font-semibold tabular-nums ${leftNow < 0 ? "text-spend-300" : "text-ink"}`}>
+              <b className={`font-semibold tabular-nums ${leftNow < 0 ? "text-danger" : "text-ink"}`}>
                 {formatCurrency(leftNow)}
               </b>
             </div>
@@ -683,7 +683,7 @@ function Calculator({
               <div className="mt-1 flex items-baseline justify-between border-t border-line pt-2">
                 <span className="text-sm text-n-500">{notStarted ? "Per day" : "Per day from today"}</span>
                 <b
-                  className={`font-display text-2xl font-semibold tabular-nums ${perDayLeft < 0 ? "text-spend-300" : ""}`}
+                  className={`font-display text-2xl font-semibold tabular-nums ${perDayLeft < 0 ? "text-danger" : ""}`}
                 >
                   {formatCurrency(perDayLeft)}
                 </b>
@@ -928,6 +928,9 @@ type Money = {
   span: { start: Date; end: Date };
 };
 
+/** A kr amount with up to two decimals (formatCurrency rounds to whole kr), for a share that may not be whole. */
+const exactKr = (n: number) => `${new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 2 }).format(n)} kr`;
+
 /** Tiny leftovers from adding and subtracting amounts count as nothing. */
 const rest = (n: number) => (Math.abs(n) < 0.005 ? 0 : n);
 const movedTo = (plan: Plan, match: (to: string) => boolean) =>
@@ -1079,7 +1082,7 @@ function DayCover({
       {deficits.map((d) => (
         <div key={d.to} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-spend-300">
+            <span className="text-danger">
               {d.label} is {formatCurrency(d.amount)} over
             </span>
             <button
@@ -1221,8 +1224,9 @@ function MealPlan({
   const [view, setView] = useState<"week" | "month">("week");
   const [selected, setSelected] = useState<Set<Slot>>(new Set());
   const [potName, setPotName] = useState("");
-  /** The meal to write on every picked meal. */
+  /** The meal to write on every picked meal, and the cost to share between them. */
   const [mealName, setMealName] = useState("");
+  const [costText, setCostText] = useState("");
   /** Which meals tapping a day (or "Every day") picks. */
   const [sections, setSections] = useState<Set<Meal>>(() => new Set(MEALS.map((m) => m.key)));
   const sectionMeals = MEALS.filter((m) => sections.has(m.key));
@@ -1298,16 +1302,47 @@ function MealPlan({
     setPotName("");
   };
 
-  /** Writes one meal on every picked meal (an empty one clears them), then lets go of the picks. */
-  const nameSelected = (text: string) => {
+  /** The cost typed for the picked meals: null when empty, NaN when it is not a number. */
+  const cost = costText.trim() ? parseAmount(costText) : NaN;
+  const costTyped = costText.trim() !== "";
+  const costValid = !costTyped || (Number.isFinite(cost) && cost >= 0);
+  const canSet = (!!mealName.trim() || costTyped) && costValid;
+
+  /**
+   * Writes a meal name and/or a cost on every picked meal, then lets go of the picks. The cost is a total:
+   * it is shared evenly (to 0.01, the first meals taking any spare cent) and counts as what each meal used.
+   */
+  const setSelectedMeals = () => {
+    const slots = [...selected].sort();
     const meals = { ...plan.meals };
-    for (const slot of selected) {
-      if (text) meals[slot] = text;
-      else delete meals[slot];
-    }
-    onChange({ ...plan, meals });
+    const spent = { ...(plan.spent ?? {}) };
+    const name = mealName.trim();
+    const cents = costTyped ? Math.round(cost * 100) : 0;
+    const base = Math.floor(cents / slots.length);
+    const extra = cents - base * slots.length;
+    slots.forEach((slot, i) => {
+      if (name) meals[slot] = name;
+      if (costTyped) {
+        delete spent[slot.slice(0, 10)]; // the day's own total is let go, so the meals add up to it instead
+        spent[slot] = (base + (i < extra ? 1 : 0)) / 100;
+      }
+    });
+    onChange({ ...plan, meals, spent });
     setSelected(new Set());
     setMealName("");
+    setCostText("");
+  };
+
+  /** Takes the names, or the typed costs, off the picked meals. */
+  const clearSelected = (what: "meals" | "costs") => {
+    const meals = { ...plan.meals };
+    const spent = { ...(plan.spent ?? {}) };
+    for (const slot of selected) {
+      if (what === "meals") delete meals[slot];
+      else delete spent[slot];
+    }
+    onChange({ ...plan, meals, spent });
+    setSelected(new Set());
   };
 
   const removePot = (id: string) => onChange({ ...plan, pots: plan.pots.filter((p) => p.id !== id) });
@@ -1513,8 +1548,14 @@ function MealPlan({
                     const slot = slotOf(d, m.key);
                     const left = leftOfMeal(money, slot);
                     return (
-                      <label key={m.key} className="flex items-center gap-1 text-[11px] text-n-500" title={m.label}>
-                        <Icon name={m.icon} />
+                      // In one line (icon, amount, what is left) while the box is wide; in the narrow seven-day
+                      // layout the amount gets a line of its own under the icon and what is left, so it never gets squeezed.
+                      <label
+                        key={m.key}
+                        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-0.5 text-[11px] text-n-500 lg:grid-cols-[auto_minmax(0,1fr)]"
+                        title={m.label}
+                      >
+                        <Icon name={m.icon} className="lg:row-start-1" />
                         <AmountInput
                           label={`Used on ${m.label.toLowerCase()} ${shortDay(d)}`}
                           value={plan.spent?.[slot]}
@@ -1522,11 +1563,11 @@ function MealPlan({
                             plan.meals[slot]?.trim() || potOf.has(slot) ? String(Math.round(perMeal)) : "0"
                           }
                           onChange={(text) => setMealSpent(slot, text)}
-                          className="min-w-0 flex-1 !py-0.5 text-[12px]"
+                          className="min-w-0 !py-0.5 text-[12px] lg:col-span-2 lg:row-start-2"
                         />
                         <span
                           title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))}`}
-                          className={`shrink-0 text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                          className={`shrink-0 text-[10px] tabular-nums lg:col-start-2 lg:row-start-1 lg:text-right ${left < 0 ? "text-danger" : "text-n-400"}`}
                         >
                           {formatCurrency(left)}
                         </span>
@@ -1612,7 +1653,7 @@ function MealPlan({
                   />
                   <span
                     title={`Left of ${m.label.toLowerCase()}'s ${formatCurrency(moneyOfMeal(money, slot))}`}
-                    className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                    className={`w-14 shrink-0 text-right text-[11px] tabular-nums ${left < 0 ? "text-danger" : "text-n-400"}`}
                   >
                     {formatCurrency(left)}
                   </span>
@@ -1678,7 +1719,7 @@ function MealPlan({
                   {inMonth && (
                     <span
                       title="Left for the day"
-                      className={`mt-auto w-full truncate text-[10px] tabular-nums ${left < 0 ? "text-spend-300" : "text-n-400"}`}
+                      className={`mt-auto w-full truncate text-[10px] tabular-nums ${left < 0 ? "text-danger" : "text-n-400"}`}
                     >
                       {formatCurrency(left)}
                     </span>
@@ -1708,28 +1749,60 @@ function MealPlan({
             </button>
           </div>
           <form
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-col gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
-              if (mealName.trim()) nameSelected(mealName.trim());
+              if (canSet) setSelectedMeals();
             }}
           >
-            <input
-              aria-label="Meal for the picked meals"
-              placeholder="Meal for all of them, e.g. Pasta"
-              value={mealName}
-              maxLength={60}
-              onChange={(e) => setMealName(e.target.value)}
-              className="input !min-h-0 min-w-0 flex-1 !py-1 text-[13px]"
-            />
-            <button type="submit" disabled={!mealName.trim()} className="btn btn-primary !min-h-0 !py-1 text-xs">
-              <Icon name="check" />
-              Set meal
-            </button>
-            {[...selected].some((slot) => plan.meals[slot]) && (
-              <button type="button" onClick={() => nameSelected("")} className="btn btn-ghost !min-h-0 !p-1 text-xs">
-                Clear meals
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label="Meal for the picked meals"
+                placeholder="Meal for all of them, e.g. Pasta"
+                value={mealName}
+                maxLength={60}
+                onChange={(e) => setMealName(e.target.value)}
+                className="input !min-h-0 min-w-0 flex-[2_1_10rem] !py-1 text-[13px]"
+              />
+              <input
+                aria-label="Total cost of the picked meals"
+                placeholder="Cost in all, kr"
+                type="text"
+                inputMode="decimal"
+                value={costText}
+                onChange={(e) => setCostText(e.target.value)}
+                aria-invalid={!costValid}
+                className={`input !min-h-0 min-w-0 flex-[1_1_7rem] !py-1 text-[13px] tabular-nums ${costValid ? "" : "!border-danger"}`}
+              />
+              <button type="submit" disabled={!canSet} className="btn btn-primary !min-h-0 !py-1 text-xs">
+                <Icon name="check" />
+                Set
               </button>
+            </div>
+            {costTyped && costValid && (
+              <span className="text-[11px] text-n-500">
+                {exactKr(cost / selected.size)} each over {selected.size} {selected.size === 1 ? "meal" : "meals"},
+                counted as used.
+              </span>
+            )}
+            {costTyped && !costValid && (
+              <span role="alert" className="text-[11px] text-danger">
+                Type the cost as a number.
+              </span>
+            )}
+            {([...selected].some((slot) => plan.meals[slot]) || [...selected].some((slot) => plan.spent?.[slot] !== undefined)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {[...selected].some((slot) => plan.meals[slot]) && (
+                  <button type="button" onClick={() => clearSelected("meals")} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+                    Clear meals
+                  </button>
+                )}
+                {[...selected].some((slot) => plan.spent?.[slot] !== undefined) && (
+                  <button type="button" onClick={() => clearSelected("costs")} className="btn btn-ghost !min-h-0 !p-1 text-xs">
+                    Clear costs
+                  </button>
+                )}
+              </div>
             )}
           </form>
           <form
@@ -2012,7 +2085,7 @@ function DaySpent({
       )}
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-n-500">
         <span>Left for the day</span>
-        <b className={`whitespace-nowrap text-sm font-semibold tabular-nums ${left < 0 ? "text-spend-300" : "text-ink"}`}>
+        <b className={`whitespace-nowrap text-sm font-semibold tabular-nums ${left < 0 ? "text-danger" : "text-ink"}`}>
           {formatCurrency(left)}
         </b>
       </div>

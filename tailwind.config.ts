@@ -22,6 +22,8 @@ export default {
         accent: { DEFAULT: "var(--color-accent)", ...ramp("accent") },
         // Money out: grey-teal in both themes.
         spend: { DEFAULT: "var(--color-accent-2)", ...ramp("accent-2") },
+        // Something is wrong or over (errors, overdue, past a limit).
+        danger: "var(--color-danger)",
         n: ramp("neutral"),
       },
       fontFamily: {

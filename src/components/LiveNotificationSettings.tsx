@@ -88,7 +88,6 @@ export default function LiveNotificationSettings() {
             checked={s.enabled}
             disabled={can !== "ok" && !s.enabled}
             onChange={(e) => void toggle(e.target.checked)}
-            className="check h-5 w-5"
           />
           {s.enabled ? "On" : "Off"}
         </label>
@@ -96,7 +95,7 @@ export default function LiveNotificationSettings() {
 
       {can !== "ok" && <Note>{WHY_NOT[can]}</Note>}
       {error && (
-        <p role="alert" className="m-0 text-xs text-accent-300">
+        <p role="alert" className="m-0 text-xs text-danger">
           {error}
         </p>
       )}

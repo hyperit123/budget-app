@@ -75,7 +75,7 @@ export function PayDialog({
         ))}
       </div>
       {error && (
-        <p role="alert" className="m-0 text-xs text-accent-300">
+        <p role="alert" className="m-0 text-xs text-danger">
           {error}
         </p>
       )}
@@ -268,7 +268,7 @@ export function EditDialog({
         )}
 
         {(error || cancelPending.error) && (
-          <p role="alert" className="m-0 text-xs text-accent-300">
+          <p role="alert" className="m-0 text-xs text-danger">
             {error || cancelPending.error}
           </p>
         )}
