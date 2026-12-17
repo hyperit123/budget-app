@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { useAction } from "@/lib/hooks";
 
 /** A Phosphor icon (see https://phosphoricons.com), e.g. <Icon name="plus" />. */
@@ -60,6 +60,7 @@ export function StatCard({
   accent = false,
   breakdown,
   children,
+  className = "",
 }: {
   label: string;
   value: string;
@@ -67,6 +68,7 @@ export function StatCard({
   icon?: string;
   tone?: "income" | "spend";
   accent?: boolean;
+  className?: string;
   /** Rows that add up to the value, shown under it. */
   breakdown?: { label: string; value: string; sub?: boolean }[];
   children?: ReactNode;
@@ -81,7 +83,7 @@ export function StatCard({
 
   return (
     <div
-      className={`card min-w-0 gap-2.5 p-4 sm:p-5 ${accent ? "bg-accent text-on-accent" : "elev-sm"}`}
+      className={`card min-w-0 gap-2.5 p-4 sm:p-5 ${accent ? "bg-accent text-on-accent" : "elev-sm"} ${className}`}
     >
       <div className={`flex items-center gap-2.5 text-[13px] ${accent ? "" : "text-n-500"}`}>
         {icon && (
@@ -89,9 +91,9 @@ export function StatCard({
             <Icon name={icon} />
           </span>
         )}
-        {label}
+        <span className="min-w-0 leading-tight">{label}</span>
       </div>
-      <div className="font-display text-[28px] font-semibold tabular-nums tracking-[-0.02em] sm:text-[32px]">
+      <div className="whitespace-nowrap font-display text-2xl font-semibold tabular-nums tracking-[-0.02em] sm:text-[32px]">
         {value}
       </div>
       {meta && <div className={`text-[12.5px] ${accent ? "" : "text-n-500"}`}>{meta}</div>}
@@ -105,7 +107,9 @@ export function StatCard({
           {breakdown.map((row) => (
             <div key={row.label} className={`flex justify-between gap-3 ${row.sub ? "pl-3" : ""}`}>
               <dt className={accent ? "" : row.sub ? "text-n-600" : "text-n-400"}>{row.label}</dt>
-              <dd className={`m-0 tabular-nums ${accent ? "" : row.sub ? "text-n-500" : "text-n-300"}`}>{row.value}</dd>
+              <dd className={`m-0 shrink-0 whitespace-nowrap tabular-nums ${accent ? "" : row.sub ? "text-n-500" : "text-n-300"}`}>
+                {row.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -166,7 +170,8 @@ export function Form({
         </fieldset>
       </PendingContext.Provider>
       {error && (
-        <p role="alert" className="col-span-full m-0 mt-2 text-xs text-accent-300">
+        <p role="alert" className="col-span-full m-0 mt-2 flex items-start gap-1.5 text-xs text-danger">
+          <Icon name="warning-circle" className="mt-px text-sm" />
           {error}
         </p>
       )}
@@ -208,7 +213,11 @@ export function SubmitButton({
   );
 }
 
-/** A small quiet button (delete, pause, ...) with a comfortable tap target on phones. */
+/**
+ * A small quiet button (delete, pause, ...) with a comfortable tap target on phones. A "danger" one
+ * takes two taps: the first turns it into "Sure?" for a few seconds, the second does it, so one
+ * stray tap never deletes anything.
+ */
 export function TextButton({
   children,
   onClick,
@@ -223,15 +232,35 @@ export function TextButton({
   label?: string;
   tone?: "default" | "danger";
 }) {
+  const [armed, setArmed] = useState(false);
+  const danger = tone === "danger";
+
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(false), 3500);
+    return () => clearTimeout(timer);
+  }, [armed]);
+
   return (
     <button
       type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={`btn btn-ghost text-[13px] ${tone === "danger" ? "!text-n-600 hover:!text-accent-300" : ""}`}
+      onClick={() => {
+        if (danger && !armed) return setArmed(true);
+        setArmed(false);
+        onClick();
+      }}
+      onBlur={() => setArmed(false)}
+      aria-label={armed ? `Confirm: ${label ?? "delete"}` : label}
+      className={`btn btn-ghost whitespace-nowrap text-[13px] ${
+        danger
+          ? armed
+            ? "!bg-[color-mix(in_srgb,var(--color-danger)_14%,transparent)] !text-danger"
+            : "!text-n-600 hover:!text-danger"
+          : ""
+      }`}
     >
-      {icon && <Icon name={icon} className="text-base" />}
-      {children}
+      {icon && <Icon name={armed ? "warning" : icon} className="text-base" />}
+      {armed ? "Sure?" : children}
     </button>
   );
 }
@@ -330,7 +359,7 @@ export function PageSkeleton() {
 export function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return (
     <div role="alert" className="card elev-sm p-4 text-sm">
-      <p className="m-0 text-accent-300">{error}</p>
+      <p className="m-0 text-danger">{error}</p>
       <button onClick={retry} className="btn btn-ghost mt-2 text-xs">
         <Icon name="arrow-clockwise" />
         Try again

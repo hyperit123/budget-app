@@ -17,6 +17,7 @@ import { useMediaQuery } from "@/lib/hooks";
 import { revalidate, setData, useApi } from "@/lib/store";
 import type { Category, RecurringChange, RecurringData, RecurringItem, RecurringPost, SavingsOption } from "@/lib/types";
 import { currentDay, EditDialog, PayDialog, verbFor } from "@/components/RecurringDialogs";
+import PayDayEditor from "@/components/PayDayEditor";
 import {
   Dot,
   Empty,
@@ -36,6 +37,7 @@ const DAY = 86_400_000;
 
 export default function RecurringPage() {
   const state = useApi<RecurringData>(KEY);
+  const [adding, setAdding] = useState(false);
 
   return (
     <Loaded state={state}>
@@ -44,8 +46,18 @@ export default function RecurringPage() {
           <PageHeader
             title="Recurring"
             subtitle="Each item stays here, flagged overdue once its date passes, until you pay it."
-          />
-          <RecurringView data={d} />
+          >
+            <button
+              type="button"
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+              className={`btn min-h-11 shrink-0 px-4 ${adding ? "btn-secondary" : "btn-primary"}`}
+            >
+              <Icon name={adding ? "x" : "plus"} className="text-base" />
+              {adding ? "Close" : "Add item"}
+            </button>
+          </PageHeader>
+          <RecurringView data={d} adding={adding} onAdded={() => setAdding(false)} />
         </div>
       )}
     </Loaded>
@@ -89,7 +101,16 @@ function schedule(r: RecurringItem) {
   return `monthly ${r.due_on_payday ? "on pay day" : `on the ${ordinal(currentDay(r) ?? 1)}${weekdays}`} · next ${next}`;
 }
 
-function RecurringView({ data: d }: { data: RecurringData }) {
+function RecurringView({
+  data: d,
+  adding,
+  onAdded,
+}: {
+  data: RecurringData;
+  /** Whether the add form is open (it is also open while the list is empty, so a first item is easy). */
+  adding: boolean;
+  onAdded: () => void;
+}) {
   const wide = useMediaQuery("(min-width: 1100px)");
   const period = payPeriod(d.payday);
   const [paying, setPaying] = useState<PayTarget | null>(null);
@@ -178,7 +199,9 @@ function RecurringView({ data: d }: { data: RecurringData }) {
   return (
     <>
       <PeriodCard period={period} payday={d.payday} committed={committed} settled={settled} elsewhere={elsewhere} />
-      <AddForm categories={d.categories} savings={d.savings} />
+      {(adding || (d.items.length === 0 && now.length === 0)) && (
+        <AddForm categories={d.categories} savings={d.savings} onAdded={onAdded} />
+      )}
 
       {d.items.length === 0 && now.length === 0 ? (
         <Empty>No recurring items yet.</Empty>
@@ -311,8 +334,8 @@ function PeriodCard({
   const movedStart = nominalDate(period.start, payday);
   const movedEnd = nominalDate(period.end, payday);
   const moves = [
-    movedStart && `pay day ${formatWeekday(movedStart)} falls on a weekend, so this period started ${formatWeekday(period.start)}`,
-    movedEnd && `pay day ${formatWeekday(movedEnd)} falls on a weekend, so it ends ${formatWeekday(period.end)}`,
+    movedStart && `Pay day ${formatWeekday(movedStart)} falls on a weekend, so this period started ${formatWeekday(period.start)}`,
+    movedEnd && `Pay day ${formatWeekday(movedEnd)} falls on a weekend, so it ends ${formatWeekday(period.end)}`,
   ].filter(Boolean);
 
   const summary = [
@@ -340,7 +363,15 @@ function PeriodCard({
             </div>
           )}
         </div>
-        <PaydayForm payday={payday} />
+        <PayDayEditor
+          payday={payday}
+          className="sm:w-60"
+          onSave={async (day) => {
+            const saved = await put<{ payday_of_month: number }>("/api/settings", { payday_of_month: day });
+            setData<RecurringData>(KEY, (cur) => ({ ...cur, payday: saved.payday_of_month }));
+            revalidate();
+          }}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -369,37 +400,6 @@ function PeriodCard({
   );
 }
 
-function PaydayForm({ payday }: { payday: number }) {
-  return (
-    <Form
-      keepValues
-      className="flex items-center gap-2"
-      onSubmit={async (v) => {
-        const saved = await put<{ payday_of_month: number }>("/api/settings", v);
-        setData<RecurringData>(KEY, (cur) => ({ ...cur, payday: saved.payday_of_month }));
-        revalidate();
-      }}
-    >
-      <label htmlFor="recurring_payday" className="mr-auto text-xs text-n-500">
-        Pay day of month
-      </label>
-      <input
-        id="recurring_payday"
-        name="payday_of_month"
-        type="number"
-        min="1"
-        max="28"
-        defaultValue={payday}
-        key={payday}
-        className="input !min-h-8 w-16 !px-2 !py-1"
-      />
-      <SubmitButton variant="secondary" className="!min-h-8 !px-3">
-        Save
-      </SubmitButton>
-    </Form>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Add form
 // ---------------------------------------------------------------------------
@@ -416,7 +416,15 @@ const HINTS: Record<Kind, string> = {
   savings: "Stays on the list until you transfer it, even after its due date.",
 };
 
-function AddForm({ categories, savings }: { categories: Category[]; savings: SavingsOption[] }) {
+function AddForm({
+  categories,
+  savings,
+  onAdded,
+}: {
+  categories: Category[];
+  savings: SavingsOption[];
+  onAdded: () => void;
+}) {
   const [kind, setKind] = useState<Kind>("regular");
   const isSavings = kind === "savings";
   // Without a savings account there is nothing to transfer to.
@@ -428,6 +436,7 @@ function AddForm({ categories, savings }: { categories: Category[]; savings: Sav
       onSubmit={async (v) => {
         await post(isSavings ? `${KEY}/savings` : KEY, v);
         revalidate();
+        onAdded();
       }}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3.5">
@@ -534,7 +543,7 @@ const isOverdue = (row: NowRow) => row.status === "due" && row.occurrence < toda
 
 function OverdueTag() {
   return (
-    <span className="tag tag-outline text-accent-300">
+    <span className="tag tag-danger">
       <Icon name="warning" className="mr-1" />
       Overdue
     </span>

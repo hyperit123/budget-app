@@ -250,12 +250,6 @@ function Filters({
 const kindOf = (t: Transaction): TransactionKind =>
   t.transaction_kind === "savings" ? "savings" : t.type === "income" ? "income" : "expense";
 
-const TAG: Record<TransactionKind, string> = {
-  income: "tag tag-accent",
-  expense: "tag tag-neutral",
-  savings: "tag tag-outline",
-};
-
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${formatCurrency(Math.abs(n))}`;
 const amountOf = (t: Transaction) => signed(t.type === "income" ? t.amount : -t.amount);
 const savingsNote = (t: Transaction) => `${t.type === "income" ? "Withdrawal from" : "Deposit to"} savings`;
@@ -332,16 +326,15 @@ function TransactionList({
       <thead>
         <tr>
           <th>Description</th>
-          <th className="w-[110px]">Type</th>
-          <th className="w-40">Category</th>
-          <th className="w-[120px] text-right">Amount</th>
-          <th className="w-11"></th>
+          <th className="w-48">Category</th>
+          <th className="w-[130px] text-right">Amount</th>
+          <th className="w-24"></th>
         </tr>
       </thead>
       {groups.map((g) => (
         <tbody key={g.date}>
           <tr>
-            <td colSpan={5} className="!pt-[18px] text-xs text-n-500">
+            <td colSpan={4} className="!pt-[18px] text-xs text-n-500">
               <span className="flex justify-between">
                 <span>{formatDay(g.date)}</span>
                 <span className="tabular-nums">{signed(g.total)}</span>
@@ -371,7 +364,7 @@ const TransactionCard = memo(function TransactionCard({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px]">{t.description || t.category_name || "—"}</span>
         <span className="truncate text-xs text-n-500">
-          {t.savings_account_id ? savingsNote(t) : `${kind} · ${t.category_name ?? "no category"}`}
+          {t.savings_account_id ? savingsNote(t) : (t.category_name ?? "No category")}
         </span>
       </span>
       <span className={`text-[15px] tabular-nums ${t.type === "income" ? "text-accent-300" : ""}`}>{amountOf(t)}</span>
@@ -387,15 +380,11 @@ const TransactionRow = memo(function TransactionRow({
   t: Transaction;
   onDelete: (id: number) => void;
 }) {
-  const kind = kindOf(t);
   return (
     <tr>
       <td>
         <div>{t.description || "—"}</div>
         {t.savings_account_id && <div className="text-[11px] text-accent-300">{savingsNote(t)}</div>}
-      </td>
-      <td>
-        <span className={TAG[kind]}>{kind}</span>
       </td>
       <td>
         {t.category_name ? (
